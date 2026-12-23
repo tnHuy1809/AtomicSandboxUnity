@@ -31,9 +31,43 @@ namespace Automica.View
             { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) };
         readonly AnimationCurve curve = new AnimationCurve();
         readonly Gradient gradient = new Gradient();
+        bool missingViewWarningShown;
 
         public Vector3 Size => baseSize * scale;
         public float MaxSide => Mathf.Max(Size.x, Size.y, Size.z);
+
+        public bool IsScreenPointInsideBox(Vector2 screenPoint)
+        {
+            Camera camera = view != null ? view : Camera.main;
+            if (camera == null) return false;
+
+            Vector3 half = Size * 0.5f;
+            float minX = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
+            float minY = float.PositiveInfinity;
+            float maxY = float.NegativeInfinity;
+            bool hasVisibleCorner = false;
+
+            for (int x = -1; x <= 1; x += 2)
+                for (int y = -1; y <= 1; y += 2)
+                    for (int z = -1; z <= 1; z += 2)
+                    {
+                        Vector3 worldCorner = transform.position + Vector3.Scale(
+                            half, new Vector3(x, y, z));
+                        Vector3 screenCorner = camera.WorldToScreenPoint(worldCorner);
+                        if (screenCorner.z <= 0f) continue;
+
+                        hasVisibleCorner = true;
+                        minX = Mathf.Min(minX, screenCorner.x);
+                        maxX = Mathf.Max(maxX, screenCorner.x);
+                        minY = Mathf.Min(minY, screenCorner.y);
+                        maxY = Mathf.Max(maxY, screenCorner.y);
+                    }
+
+            return hasVisibleCorner
+                && screenPoint.x >= minX && screenPoint.x <= maxX
+                && screenPoint.y >= minY && screenPoint.y <= maxY;
+        }
 
         public void SetScale(int value)
         {
@@ -41,14 +75,53 @@ namespace Automica.View
             Debug.Log("Cạnh khối: " + UnitFormatter.Length(MaxSide));
         }
 
+        void Awake()
+        {
+            EnsureRuntimeReferences();
+        }
+
         void Start()
         {
+            EnsureRuntimeReferences();
+            SetScale(scale);
+        }
+
+        bool EnsureRuntimeReferences()
+        {
             if (view == null) view = Camera.main;
+            if (view == null)
+            {
+                if (!missingViewWarningShown)
+                {
+                    Debug.LogWarning("SimulationChamber cần một Camera để vẽ simulation box.", this);
+                    missingViewWarningShown = true;
+                }
+                return false;
+            }
+
+            bool allEdgesReady = true;
+            for (int i = 0; i < edges.Length; i++)
+            {
+                if (edges[i] == null)
+                {
+                    allEdgesReady = false;
+                    break;
+                }
+            }
+            if (allEdgesReady) return true;
+
             for (int i = 0; i < 12; i++)
             {
-                var go = new GameObject("Edge" + i);
-                go.transform.SetParent(transform, false);
-                var line = go.AddComponent<LineRenderer>();
+                var go = transform.Find("Edge" + i);
+                if (go == null)
+                {
+                    var edgeObject = new GameObject("Edge" + i);
+                    edgeObject.transform.SetParent(transform, false);
+                    go = edgeObject.transform;
+                }
+
+                var line = go.GetComponent<LineRenderer>();
+                if (line == null) line = go.gameObject.AddComponent<LineRenderer>();
                 line.useWorldSpace = true;
                 line.positionCount = Points;
                 line.alignment = LineAlignment.View;
@@ -57,11 +130,13 @@ namespace Automica.View
                 line.sharedMaterial = lineMaterial;
                 edges[i] = line;
             }
-            SetScale(scale);
+            return true;
         }
 
         void LateUpdate()
         {
+            if (!EnsureRuntimeReferences()) return;
+
             Vector3 h = Size * 0.5f;
             int e = 0;
             for (int axis = 0; axis < 3; axis++)
@@ -81,6 +156,8 @@ namespace Automica.View
 
         void Draw(LineRenderer line, Vector3 a, Vector3 b)
         {
+            if (line == null || view == null) return;
+
             Transform cam = view.transform;
             float side = MaxSide;
             // chiều cao thế giới ứng với 1 pixel, tại độ sâu bằng 1

@@ -1,0 +1,5 @@
+{
+  "particles": [
+    { "id": "electron", "label": "Electron", "image": "electron" }
+  ]
+}

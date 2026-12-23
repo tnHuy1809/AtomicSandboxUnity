@@ -1,0 +1,130 @@
+using System;
+using System.Collections.Generic;
+using Automica.View;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+public class ParticleDragDrop : MonoBehaviour
+{
+    [SerializeField] UIDocument document;        // UIDocument của CreativeBar
+    [SerializeField] ParticleView prefab;
+    [SerializeField] SimulationChamber chamber;
+    [SerializeField] ParametersPanel parameters;
+
+    public readonly List<Particle> Particles = new();
+    public IReadOnlyList<ParticleView> Views => views;
+
+    readonly List<ParticleView> views = new();
+    readonly List<VisualElement> slots = new();
+    VisualElement activeSlot;
+    ParticleView ghost;
+
+    void Start()   // chạy sau khi UI đã dựng trong OnEnable
+    {
+        if (!document || !parameters || !chamber)
+        {
+            Debug.LogError("ParticleDragDrop cần UIDocument, ParametersPanel và SimulationChamber.", this);
+            enabled = false;
+            return;
+        }
+
+        document.rootVisualElement.Query<VisualElement>().ForEach(element =>
+        {
+            if (string.IsNullOrEmpty(element.name)
+                || !element.name.EndsWith("-slot", StringComparison.Ordinal)) return;
+
+            slots.Add(element);
+            element.RegisterCallback<PointerDownEvent>(e => OnDown(element, e));
+            element.RegisterCallback<PointerMoveEvent>(OnMove);
+            element.RegisterCallback<PointerUpEvent>(OnUp);
+            element.RegisterCallback<PointerCaptureOutEvent>(_ => Cancel());
+        });
+        if (slots.Count == 0) { Debug.LogError("Không tìm thấy particle slot"); return; }
+
+        parameters.ResetClicked += Clear;
+        if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
+    }
+
+    void OnDestroy()
+    {
+        if (!parameters) return;
+        parameters.ResetClicked -= Clear;
+        if (chamber) parameters.ChamberScaleChanged -= chamber.SetScale;
+    }
+
+    void OnDown(VisualElement source, PointerDownEvent e)
+    {
+        if (e.button != 0 || ghost) return;
+        if (!prefab)
+        {
+            Debug.LogError("ParticleDragDrop chưa được gán ParticleView prefab.", this);
+            return;
+        }
+
+        activeSlot = source;
+        activeSlot.CapturePointer(e.pointerId);
+        ghost = Instantiate(prefab, WorldPoint(e.position), Quaternion.identity);
+    }
+
+    void OnMove(PointerMoveEvent e)
+    {
+        if (ghost) ghost.transform.position = WorldPoint(e.position);
+    }
+
+    void OnUp(PointerUpEvent e)
+    {
+        if (!ghost || activeSlot == null || e.button != 0) return;
+
+        if (activeSlot.panel.Pick(e.position) == null)   // không thả lên UI
+        {
+            string id = activeSlot.name.EndsWith("-slot", StringComparison.Ordinal)
+                ? activeSlot.name.Substring(0, activeSlot.name.Length - 5)
+                : "particle";
+            var title = activeSlot.Q<Label>(className: "title");
+            var particle = new Particle
+            {
+                Id = id,
+                DisplayName = title?.text ?? id,
+                Position = WorldPoint(e.position)
+            };
+            ghost.Bind(particle);
+            Particles.Add(particle);
+            views.Add(ghost);
+            ghost = null;
+            parameters.SetComposition(0, 0, Particles.Count);
+        }
+        activeSlot.ReleasePointer(e.pointerId);
+        Cancel();
+    }
+
+    void Cancel()
+    {
+        if (ghost) Destroy(ghost.gameObject);
+        ghost = null;
+    }
+
+    void Clear()
+    {
+        foreach (var v in views) Destroy(v.gameObject);
+        views.Clear();
+        Particles.Clear();
+        parameters.SetComposition(0, 0, 0);
+    }
+
+    Vector3 WorldPoint(Vector2 p)
+    {
+        Camera cam = Camera.main;
+        Rect r = activeSlot.panel.visualTree.worldBound;
+        Ray ray = cam.ViewportPointToRay(new Vector3(p.x / r.width, 1f - p.y / r.height));
+
+        // mặt phẳng đi qua tâm hộp, song song màn hình
+        Vector3 center = chamber.transform.position;
+        float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward), 20f);
+        Vector3 pos = ray.GetPoint(depth / Vector3.Dot(ray.direction, cam.transform.forward));
+
+        Vector3 half = chamber.Size * 0.5f;
+        return Vector3.Max(center - half, Vector3.Min(center + half, pos));
+    }
+
+    
+}

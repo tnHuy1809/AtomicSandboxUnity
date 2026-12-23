@@ -17,7 +17,7 @@ Button:hover { border-color: rgb(99,103,111); background-color: rgb(25,26,29); }
 
 .field { width: 64px; margin: 0; }
 .field .unity-text-input { background-color: rgb(15,16,18); color: rgb(245,245,247); border-color: rgb(57,59,64); -unity-text-align: middle-right; font-size: 11px; }
-.field:focus-within .unity-text-input { border-color: rgb(143,147,155); }
+.field:focus .unity-text-input { border-color: rgb(143,147,155); }
 .field.invalid .unity-text-input { border-color: rgb(143,147,155); }
 .unity-base-slider { margin: 4px 0 0 0; }
 .unity-base-slider__tracker { background-color: rgb(42,44,48); border-width: 0; }

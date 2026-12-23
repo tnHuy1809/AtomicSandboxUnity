@@ -10,8 +10,61 @@ namespace Automica.View
         [SerializeField] float moveSpeed = 0.5f;        // phần cạnh khối mỗi giây
         [SerializeField] float zoomStep = 0.08f;        // phần cạnh khối mỗi nấc cuộn
         [SerializeField] float maxDistanceRatio = 3f;   // giới hạn xa tính từ tâm
+        [SerializeField] float focusDistance = 5f;      // Å, khoảng cách khi mới focus
+        [SerializeField] float focusSmoothTime = 0.25f; // giây
 
         float yaw, pitch;
+        Vector3 pivot, pivotVelocity;
+        float distance, wantedDistance, distanceVelocity;
+        bool orbiting;
+
+        /// Hạt đang được khóa làm tâm xoay, null = bay tự do.
+        public Transform Target { get; private set; }
+
+        public void FocusOn(Transform target)
+        {
+            Target = target;
+            distance = Vector3.Distance(transform.position, target.position);
+            pivot = transform.position + transform.forward * distance; // không bị giật hình
+            wantedDistance = focusDistance;
+            pivotVelocity = Vector3.zero;
+            distanceVelocity = 0f;
+        }
+
+        public void Unfocus() => Target = null;
+
+        void Orbit(Mouse mouse, Keyboard keys)
+        {
+            bool leave = keys.escapeKey.isPressed || keys.wKey.isPressed || keys.aKey.isPressed
+                || keys.sKey.isPressed || keys.dKey.isPressed || keys.spaceKey.isPressed
+                || keys.xKey.isPressed || keys.eKey.isPressed || keys.qKey.isPressed;
+            if (leave) { Unfocus(); return; }
+
+            Vector2 pointer = mouse.position.ReadValue();
+            bool overUI = IsOverUI(pointer);
+            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
+            if (!overUI && insideBox)
+            {
+                if (orbiting)
+                {
+                    Vector2 d = mouse.delta.ReadValue();
+                    yaw += d.x * lookSpeed;
+                    pitch = Mathf.Clamp(pitch - d.y * lookSpeed, -89f, 89f);
+                }
+                if (!orbiting)
+                {
+                    float scroll = mouse.scroll.ReadValue().y;
+                    if (scroll != 0f)
+                        wantedDistance = Mathf.Clamp(
+                            wantedDistance * (scroll > 0f ? 0.85f : 1.18f), 0.5f, 50f);
+                }
+            }
+
+            pivot = Vector3.SmoothDamp(pivot, Target.position, ref pivotVelocity, focusSmoothTime);
+            distance = Mathf.SmoothDamp(distance, wantedDistance, ref distanceVelocity, focusSmoothTime);
+            var rot = Quaternion.Euler(pitch, yaw, 0f);
+            transform.SetPositionAndRotation(pivot - rot * Vector3.forward * distance, rot);
+        }
 
         void Start()
         {
@@ -26,12 +79,34 @@ namespace Automica.View
             var keys = Keyboard.current;
             if (mouse == null || keys == null) return;
 
-            if (mouse.rightButton.isPressed)
+            if (keys.enterKey.wasPressedThisFrame || keys.escapeKey.wasPressedThisFrame)
+                BlurUIFocus();
+
+            Vector2 pointer = mouse.position.ReadValue();
+            UpdateOrbitState(mouse, pointer);
+
+            // Đang khóa vào hạt (hạt bị xóa thì tự thoát)
+            if (Target != null)
+            {
+                Orbit(mouse, keys);
+                return;
+            }
+
+            bool overUI = IsOverUI(pointer);
+            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
+            if (!orbiting && (overUI || ParametersPanel.Typing || !insideBox))
+                return;
+
+            if (orbiting)
             {
                 Vector2 d = mouse.delta.ReadValue();
                 yaw += d.x * lookSpeed;
                 pitch = Mathf.Clamp(pitch - d.y * lookSpeed, -89f, 89f);
             }
+
+            // Khi đang kéo view, không xử lý zoom/di chuyển nếu con trỏ đã
+            // đi qua panel hoặc ra ngoài simulation box.
+            if (orbiting && (overUI || !insideBox)) return;
             var rot = Quaternion.Euler(pitch, yaw, 0f);
 
             float side = chamber.MaxSide;
@@ -62,5 +137,31 @@ namespace Automica.View
 
         static float Axis(bool positive, bool negative) =>
             (positive ? 1f : 0f) - (negative ? 1f : 0f);
+
+        void UpdateOrbitState(Mouse mouse, Vector2 pointer)
+        {
+            if (mouse.middleButton.wasPressedThisFrame)
+            {
+                bool overUI = IsOverUI(pointer);
+                bool insideBox = chamber.IsScreenPointInsideBox(pointer);
+                orbiting = !overUI && insideBox;
+                if (orbiting) BlurUIFocus();
+            }
+
+            if (!mouse.middleButton.isPressed)
+                orbiting = false;
+        }
+
+        static bool IsOverUI(Vector2 screenPosition) =>
+            ParametersPanel.PointerOver
+            || CreativeBar.PointerOver || ParticleInspector.PointerOver
+            || ParametersPanel.IsPointerOverUI(screenPosition)
+            || CreativeBar.IsPointerOverUI(screenPosition);
+
+        static void BlurUIFocus()
+        {
+            ParametersPanel.BlurFocusedInput();
+            CreativeBar.BlurFocusedInput();
+        }
     }
 }

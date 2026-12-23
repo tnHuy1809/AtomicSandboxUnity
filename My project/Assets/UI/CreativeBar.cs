@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
 
@@ -6,21 +7,33 @@ public class CreativeBar : MonoBehaviour
 {
     [SerializeField] private StyleSheet style;
 
-    /// Phần tạo hạt sẽ đăng ký vào sự kiện này sau.
-    public event System.Action ElectronClicked;
-
     /// Camera / công cụ khác kiểm tra cờ này để bỏ qua chuột khi đang ở trên thanh.
     public static bool PointerOver { get; private set; }
+    private static VisualElement rootElement;
+
+    public static bool IsPointerOverUI(Vector2 screenPosition)
+    {
+        if (rootElement?.panel == null) return PointerOver;
+        Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(rootElement.panel, screenPosition);
+        return rootElement.panel.Pick(panelPosition) != null;
+    }
+
+    public static void BlurFocusedInput()
+    {
+        rootElement?.focusController?.focusedElement?.Blur();
+    }
+
+    [System.Serializable]
+    private class ParticleInfo { public string id; public string label; public string image; }
+
+    [System.Serializable]
+    private class ParticleList { public ParticleInfo[] particles; }
 
     // Placeholder UI only. Replace this entry with real element data later.
     private static readonly (string name, string imageName)[] Elements =
     {
         ("Element 1", "element1"),
     };
-
-    // No particle data is available yet, so the Particles tab stays empty.
-    private static readonly (string name, string imageName)[] Particles =
-        System.Array.Empty<(string name, string imageName)>();
 
     private const float MinHeight = 180f, DefaultHeight = 220f;
     private const float ClosedHeight = 36f;
@@ -29,6 +42,7 @@ public class CreativeBar : MonoBehaviour
     private VisualElement tabRow, fill;
     private ScrollView cards;
     private Label count;
+    private readonly List<VisualElement> particleCards = new();
 
     public float Height => bar != null && bar.ClassListContains("bar--closed")
         ? ClosedHeight
@@ -40,6 +54,7 @@ public class CreativeBar : MonoBehaviour
         root.Clear();
         root.styleSheets.Add(style);
         root.pickingMode = PickingMode.Ignore;
+        rootElement = root;
 
         bar = Add(root, "bar");
         bar.RegisterCallback<PointerEnterEvent>(_ => PointerOver = true);
@@ -112,6 +127,8 @@ public class CreativeBar : MonoBehaviour
             e.StopPropagation();
         });
 
+        LoadParticles();
+
         foreach (var tab in new[] { "Particles", "Atom", "Molecule", "Saved" })
         {
             var button = new Button { text = tab, name = tab };
@@ -122,7 +139,26 @@ public class CreativeBar : MonoBehaviour
         Show("Particles");
     }
 
-    private void OnDisable() => PointerOver = false;
+    private void OnDisable()
+    {
+        PointerOver = false;
+        rootElement = null;
+    }
+
+    private void LoadParticles()
+    {
+        particleCards.Clear();
+
+        // Assets/Resources/particles.json (không ghi đuôi khi Load)
+        var file = Resources.Load<TextAsset>("particles");
+        if (file == null) { Debug.LogError("Thiếu Resources/particles.json"); return; }
+
+        var data = JsonUtility.FromJson<ParticleList>(file.text);
+        if (data?.particles == null) { Debug.LogError("particles.json thiếu mảng particles"); return; }
+
+        foreach (var p in data.particles)
+            particleCards.Add(CreateCard(new VisualElement { name = p.id + "-slot" }, p.label, p.image));
+    }
 
     private void Show(string tab)
     {
@@ -134,16 +170,16 @@ public class CreativeBar : MonoBehaviour
 
         if (tab == "Particles")
         {
-            foreach (var particle in Particles)
-                AddImageCard(particle.name, particle.imageName, null);
-            count.text = Particles.Length == 0
+            // Dùng lại card cũ để giữ sự kiện kéo thả
+            foreach (var card in particleCards) cards.Add(card);
+            count.text = particleCards.Count == 0
                 ? "EMPTY"
-                : $"{Particles.Length:00} PARTICLES";
+                : $"{particleCards.Count:00} PARTICLES";
         }
         else if (tab == "Atom")
         {
             foreach (var element in Elements)
-                AddImageCard(element.name, element.imageName, null);
+                cards.Add(CreateCard(new Button(), element.name, element.imageName));
             count.text = Elements.Length == 0
                 ? "EMPTY"
                 : $"{Elements.Length:00} ELEMENTS";
@@ -151,28 +187,22 @@ public class CreativeBar : MonoBehaviour
         else count.text = "EMPTY";
     }
 
-    private void AddImageCard(string title, string imageName, System.Action onClick)
+    private static VisualElement CreateCard(VisualElement card, string title, string imageName)
     {
-        var card = new Button();
         card.AddToClassList("card");
-        if (onClick != null) card.clicked += onClick;
 
         var icon = Add(card, "icon");
-        // Put the file at Assets/Resources/element1.png (without the extension here).
-        var image = Resources.Load<Texture2D>(imageName);
-        if (image != null)
+        // Ảnh đặt trong Assets/Resources, không ghi đuôi file
+        var texture = Resources.Load<Texture2D>(imageName);
+        if (texture != null)
         {
-            var imageView = new Image
-            {
-                image = image,
-                scaleMode = ScaleMode.ScaleToFit
-            };
-            imageView.AddToClassList("element-image");
-            icon.Add(imageView);
+            var image = new Image { image = texture, scaleMode = ScaleMode.ScaleToFit };
+            image.AddToClassList("element-image");
+            icon.Add(image);
         }
 
         AddText(card, title, "title");
-        cards.Add(card);
+        return card;
     }
 
     private void UpdateFill()
@@ -203,4 +233,5 @@ public class CreativeBar : MonoBehaviour
         parent.Add(l);
         return l;
     }
+
 }

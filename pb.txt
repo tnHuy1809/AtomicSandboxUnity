@@ -1,0 +1,610 @@
+===== ParametersPanel.cs =====
+
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+[RequireComponent(typeof(UIDocument))]
+public class ParametersPanel : MonoBehaviour
+{
+    [SerializeField] private StyleSheet style;
+    [SerializeField] private CreativeBar creativeBar;
+    [SerializeField] private float baseSide = 100f; // Å, cạnh hộp 1x
+
+    public static bool PointerOver { get; private set; }
+    public static bool Typing { get; private set; }
+
+    private static VisualElement rootElement;
+
+    public static bool IsPointerOverUI(Vector2 screenPosition)
+    {
+        if (rootElement?.panel == null) return PointerOver;
+        Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(rootElement.panel, screenPosition);
+        return rootElement.panel.Pick(panelPosition) != null;
+    }
+
+    public static void BlurFocusedInput()
+    {
+        rootElement?.focusController?.focusedElement?.Blur();
+        Typing = false;
+    }
+
+    public float Temperature { get; private set; } = 300f;   // K
+    public float Speed { get; private set; } = 1000f;        // fs/s
+    public int ChamberScale { get; private set; } = 1;
+    public bool Running { get; private set; } = true;
+
+    public event System.Action<int> ChamberScaleChanged;
+    public event System.Action ResetClicked;
+
+    private VisualElement panel;
+    private Label status, measuredT, pressure, ideal, volume, time, total, protons, neutrons, electrons, charge, state;
+    private double elapsedPs;
+    private int particleCount;
+
+    private void OnEnable()
+    {
+        var root = GetComponent<UIDocument>().rootVisualElement;
+        root.Clear();
+        root.styleSheets.Add(style);
+        root.pickingMode = PickingMode.Ignore;
+        rootElement = root;
+
+        panel = Box(root, "side");
+        panel.RegisterCallback<PointerEnterEvent>(_ => PointerOver = true);
+        panel.RegisterCallback<PointerLeaveEvent>(_ => PointerOver = false);
+
+        var header = Box(panel, "head");
+        Text(header, "Parameters", "h1");
+        Btn(header, ">|", "square", () => panel.AddToClassList("side--closed"));
+        Btn(panel, "<", "tab", () => panel.RemoveFromClassList("side--closed"));
+
+        var scroll = new ScrollView();
+        scroll.AddToClassList("body");
+        panel.Add(scroll);
+
+        var c = Section(scroll, "CONTROLS");
+        Control(c, "Temperature", "K", 0f, 500f, Temperature, v => Temperature = v);
+        Control(c, "Simulation speed", "fs/s", 250f, 2500f, Speed, v => Speed = v);
+        var row = Box(c, "row");
+        Button pause = null;
+        pause = Btn(row, "Pause", "btn", () =>
+        {
+            Running = !Running;
+            pause.text = Running ? "Pause" : "Play";
+            status.text = Running ? "● Running" : "● Paused";
+            status.EnableInClassList("paused", !Running);
+        });
+        Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
+        status = Text(row, "● Running", "status");
+
+        var size = Box(Section(scroll, "CHAMBER SIZE"), "segments");
+        foreach (var s in new[] { 1, 5, 10 })
+        {
+            Button b = null;
+            b = Btn(size, s + "x", "segment", () =>
+            {
+                ChamberScale = s;
+                foreach (var other in size.Children()) other.EnableInClassList("active", other == b);
+                UpdateDerived();
+                ChamberScaleChanged?.Invoke(s);
+            });
+            b.EnableInClassList("active", s == ChamberScale);
+        }
+
+        var m = Section(scroll, "MEASUREMENTS");
+        measuredT = Line(m, "Measured temperature");
+        pressure = Line(m, "Pressure");
+        ideal = Line(m, "Ideal gas reference");
+        volume = Line(m, "Volume");
+        time = Line(m, "Elapsed time");
+
+        var k = Section(scroll, "COMPOSITION");
+        total = Line(k, "Total particles N");
+        protons = Line(k, "Protons");
+        neutrons = Line(k, "Neutrons");
+        electrons = Line(k, "Electrons");
+        charge = Line(k, "Net charge Q");
+        state = Text(k, "", "state");
+
+        SetMeasurements(null, null);
+        SetComposition(0, 0, 0);
+    }
+
+    private void OnDisable()
+    {
+        PointerOver = Typing = false;
+        rootElement = null;
+    }
+
+    private void Update()
+    {
+        if (creativeBar != null) panel.style.bottom = creativeBar.Height;
+        if (Running) elapsedPs += Speed * Time.deltaTime / 1000.0;
+        time.text = $"{elapsedPs:0.00} ps";
+    }
+
+    /// Phần mô phỏng gọi hàm này. null = chưa đo được.
+    public void SetMeasurements(float? kelvin, float? megaPascal)
+    {
+        measuredT.text = kelvin.HasValue ? $"{kelvin:0.0} K" : "—";
+        pressure.text = megaPascal.HasValue ? $"{megaPascal:0.00} MPa" : "—";
+    }
+
+    public void SetComposition(int p, int n, int e)
+    {
+        particleCount = p + n + e;
+        total.text = particleCount.ToString();
+        protons.text = p.ToString();
+        neutrons.text = n.ToString();
+        electrons.text = e.ToString();
+        int q = p - e;
+        charge.text = q > 0 ? $"+{q} e" : $"{q} e";
+        state.text = q > 0 ? "Positive" : q < 0 ? "Negative" : "Neutral";
+        state.EnableInClassList("positive", q > 0);
+        state.EnableInClassList("negative", q < 0);
+        UpdateDerived();
+    }
+
+    private void UpdateDerived()
+    {
+        double side = baseSide * ChamberScale;
+        double v = side * side * side; // Å³
+        volume.text = v.ToString("N0", CultureInfo.InvariantCulture) + " Å³";
+        double mpa = particleCount * 1.380649e-23 * Temperature / (v * 1e-30) / 1e6;
+        ideal.text = $"{mpa:0.###} MPa";
+    }
+
+    private void Control(VisualElement parent, string name, string unit,
+                         float min, float max, float start, System.Action<float> apply)
+    {
+        var row = Box(parent, "row");
+        Text(row, name, "name");
+        var field = new TextField { isDelayed = true };
+        field.AddToClassList("field");
+        row.Add(field);
+        Text(row, unit, "unit");
+        var slider = new Slider(min, max);
+        parent.Add(slider);
+        var limits = Box(parent, "row");
+        Text(limits, $"{min:0}", "limit");
+        Text(limits, $"{max:0} {unit}", "limit");
+
+        float validValue = Mathf.Clamp(Mathf.Round(start), min, max);
+
+        void RestoreValidValue()
+        {
+            field.SetValueWithoutNotify(validValue.ToString("0", CultureInfo.InvariantCulture));
+            field.RemoveFromClassList("invalid");
+        }
+
+        void Set(float v)
+        {
+            v = Mathf.Clamp(Mathf.Round(v), min, max);
+            validValue = v;
+            apply(v);
+            slider.SetValueWithoutNotify(validValue);
+            field.SetValueWithoutNotify(validValue.ToString("0", CultureInfo.InvariantCulture));
+            field.RemoveFromClassList("invalid");
+            if (volume != null) UpdateDerived();
+        }
+        slider.RegisterValueChangedCallback(e => Set(e.newValue));
+        field.RegisterValueChangedCallback(e =>
+        {
+            if (int.TryParse(e.newValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)
+                && v >= min && v <= max)
+                Set(v);
+            else
+                RestoreValidValue();
+        });
+        field.RegisterCallback<FocusInEvent>(_ => Typing = true);
+        field.RegisterCallback<FocusOutEvent>(_ =>
+        {
+            Typing = false;
+            RestoreValidValue();
+        });
+        Set(start);
+    }
+
+    private static VisualElement Section(VisualElement parent, string title)
+    {
+        var s = Box(parent, "section");
+        Text(s, title, "h2");
+        return s;
+    }
+
+    private static Label Line(VisualElement parent, string name)
+    {
+        var row = Box(parent, "row");
+        Text(row, name, "name");
+        return Text(row, "", "value");
+    }
+
+    private static VisualElement Box(VisualElement parent, string cls)
+    {
+        var e = new VisualElement();
+        e.AddToClassList(cls);
+        parent.Add(e);
+        return e;
+    }
+
+    private static Label Text(VisualElement parent, string text, string cls)
+    {
+        var l = new Label(text);
+        l.AddToClassList(cls);
+        parent.Add(l);
+        return l;
+    }
+
+    private static Button Btn(VisualElement parent, string text, string cls, System.Action click)
+    {
+        var b = new Button(click) { text = text };
+        b.AddToClassList(cls);
+        parent.Add(b);
+        return b;
+    }
+
+}
+
+
+===== ParametersPanel.uss =====
+
+Label { margin: 0; padding: 0; color: rgb(185,188,194); font-size: 10px; }
+Button { margin: 0; padding: 0 8px; color: rgb(225,226,230); font-size: 10px; background-color: rgba(0,0,0,0); border-width: 1px; border-color: rgb(57,59,64); border-radius: 2px; }
+Button:hover { border-color: rgb(99,103,111); background-color: rgb(25,26,29); }
+
+.side { position: absolute; top: 0; right: 0; width: 240px; background-color: rgb(11,12,15); border-left-width: 1px; border-color: rgb(57,59,64); }
+.head { flex-direction: row; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom-width: 1px; border-color: rgb(57,59,64); }
+.h1 { font-size: 14px; -unity-font-style: bold; color: rgb(245,245,247); }
+.square { width: 24px; height: 22px; padding: 0; }
+.body { flex-grow: 1; padding: 0 10px; }
+.section { margin-top: 8px; padding: 9px; background-color: rgb(19,20,23); border-width: 1px; border-color: rgb(57,59,64); border-radius: 2px; }
+.h2 { font-size: 9px; -unity-font-style: bold; letter-spacing: 1px; color: rgb(157,160,167); margin-bottom: 4px; }
+.row { flex-direction: row; justify-content: space-between; align-items: center; margin-top: 3px; }
+.name { flex-grow: 1; }
+.value { font-size: 11px; color: rgb(245,245,247); -unity-text-align: middle-right; }
+.unit { width: 22px; margin-left: 3px; font-size: 9px; }
+.limit { font-size: 8px; color: rgb(124,127,134); }
+
+.field { width: 64px; margin: 0; }
+.field .unity-text-input { background-color: rgb(15,16,18); color: rgb(245,245,247); border-color: rgb(57,59,64); -unity-text-align: middle-right; font-size: 11px; }
+.field:focus .unity-text-input { border-color: rgb(143,147,155); }
+.field.invalid .unity-text-input { border-color: rgb(143,147,155); }
+.unity-base-slider { margin: 4px 0 0 0; }
+.unity-base-slider__tracker { background-color: rgb(42,44,48); border-width: 0; }
+.unity-base-slider__dragger { background-color: rgb(166,169,177); border-radius: 5px; border-width: 0; }
+
+.btn { height: 22px; margin-right: 5px; }
+.status { flex-grow: 1; -unity-text-align: middle-right; color: rgb(193,195,200); font-size: 9px; }
+.status.paused { color: rgb(165,168,174); }
+.segments { flex-direction: row; }
+.segment { flex-grow: 1; height: 24px; border-radius: 0; }
+.segment.active { background-color: rgb(34,36,40); border-color: rgb(143,147,155); }
+.state { align-self: flex-end; margin-top: 3px; padding: 1px 6px; border-width: 1px; border-color: rgb(143,147,155); border-radius: 3px; font-size: 9px; }
+.state.positive { border-color: rgb(143,147,155); }
+.state.negative { border-color: rgb(143,147,155); }
+
+.tab { display: none; width: 22px; height: 60px; padding: 0; margin-top: 8px; }
+.side--closed { width: 22px; }
+.side--closed > .head, .side--closed > .body { display: none; }
+.side--closed > .tab { display: flex; }
+
+
+===== ChamberCamera.cs =====
+
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Automica.View
+{
+    public class ChamberCamera : MonoBehaviour
+    {
+        [SerializeField] SimulationChamber chamber;
+        [SerializeField] float lookSpeed = 0.15f;
+        [SerializeField] float moveSpeed = 0.5f;        // phần cạnh khối mỗi giây
+        [SerializeField] float zoomStep = 0.08f;        // phần cạnh khối mỗi nấc cuộn
+        [SerializeField] float maxDistanceRatio = 3f;   // giới hạn xa tính từ tâm
+        [SerializeField] float focusDistance = 5f;      // Å, khoảng cách khi mới focus
+        [SerializeField] float focusSmoothTime = 0.25f; // giây
+
+        float yaw, pitch;
+        Vector3 pivot, pivotVelocity;
+        float distance, wantedDistance, distanceVelocity;
+        bool orbiting;
+
+        public Transform Target { get; private set; }
+
+        public void FocusOn(Transform target)
+        {
+            Target = target;
+            distance = Vector3.Distance(transform.position, target.position);
+            pivot = transform.position + transform.forward * distance;
+            wantedDistance = focusDistance;
+            pivotVelocity = Vector3.zero;
+            distanceVelocity = 0f;
+        }
+
+        public void Unfocus() => Target = null;
+
+        void Orbit(Mouse mouse, Keyboard keys)
+        {
+            bool leave = keys.escapeKey.isPressed;
+            if (leave) { Unfocus(); return; }
+
+            Vector2 pointer = mouse.position.ReadValue();
+            bool overUI = IsOverUI(pointer);
+            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
+            if (!overUI && insideBox)
+            {
+                if (orbiting)
+                {
+                    Vector2 d = mouse.delta.ReadValue();
+                    yaw += d.x * lookSpeed;
+                    pitch = Mathf.Clamp(pitch - d.y * lookSpeed, -89f, 89f);
+                }
+                if (!orbiting)
+                {
+                    float scroll = mouse.scroll.ReadValue().y;
+                    if (scroll != 0f)
+                        wantedDistance = Mathf.Clamp(
+                            wantedDistance * (scroll > 0f ? 0.85f : 1.18f), 0.5f, 50f);
+                }
+            }
+
+            pivot = Vector3.SmoothDamp(pivot, Target.position, ref pivotVelocity, focusSmoothTime);
+            distance = Mathf.SmoothDamp(distance, wantedDistance, ref distanceVelocity, focusSmoothTime);
+            var rot = Quaternion.Euler(pitch, yaw, 0f);
+            transform.SetPositionAndRotation(pivot - rot * Vector3.forward * distance, rot);
+        }
+
+        void Start()
+        {
+            transform.position = chamber.transform.position
+                + new Vector3(0f, 0f, -chamber.MaxSide * 2f);
+            transform.rotation = Quaternion.identity;
+        }
+
+        void LateUpdate()
+        {
+            var mouse = Mouse.current;
+            var keys = Keyboard.current;
+            if (mouse == null || keys == null) return;
+
+            if (keys.enterKey.wasPressedThisFrame || keys.escapeKey.wasPressedThisFrame)
+                BlurUIFocus();
+
+            Vector2 pointer = mouse.position.ReadValue();
+            UpdateOrbitState(mouse, pointer);
+
+            if (Target != null)
+            {
+                Orbit(mouse, keys);
+                return;
+            }
+
+            bool overUI = IsOverUI(pointer);
+            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
+            if (!orbiting && (overUI || ParametersPanel.Typing || !insideBox)) return;
+
+            if (orbiting)
+            {
+                Vector2 d = mouse.delta.ReadValue();
+                yaw += d.x * lookSpeed;
+                pitch = Mathf.Clamp(pitch - d.y * lookSpeed, -89f, 89f);
+            }
+
+            if (orbiting && (overUI || !insideBox)) return;
+            var rot = Quaternion.Euler(pitch, yaw, 0f);
+
+            float side = chamber.MaxSide;
+            var input = new Vector3(
+                Axis(keys.dKey.isPressed, keys.aKey.isPressed),
+                0f,
+                Axis(keys.wKey.isPressed, keys.sKey.isPressed));
+            float boost = keys.leftShiftKey.isPressed ? 3f : 1f;
+            Vector3 move = rot * input.normalized * (side * moveSpeed * boost * Time.deltaTime);
+
+            // Space bay lên, X bay xuống theo trục đứng của thế giới (E/Q vẫn dùng được)
+            float vertical = Axis(keys.spaceKey.isPressed || keys.eKey.isPressed,
+                                  keys.xKey.isPressed || keys.qKey.isPressed);
+            move += Vector3.up * (vertical * side * moveSpeed * boost * Time.deltaTime);
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0)
+                move += rot * Vector3.forward * (Mathf.Sign(scroll) * side * zoomStep);
+
+            // Không cho đi quá xa khối
+            Vector3 center = chamber.transform.position;
+            Vector3 offset = transform.position + move - center;
+            offset = Vector3.ClampMagnitude(offset, side * maxDistanceRatio);
+            Vector3 position = center + offset;
+
+            transform.SetPositionAndRotation(position, rot);
+        }
+
+        static float Axis(bool positive, bool negative) =>
+            (positive ? 1f : 0f) - (negative ? 1f : 0f);
+
+        void UpdateOrbitState(Mouse mouse, Vector2 pointer)
+        {
+            if (mouse.middleButton.wasPressedThisFrame)
+            {
+                bool overUI = IsOverUI(pointer);
+                bool insideBox = chamber.IsScreenPointInsideBox(pointer);
+                orbiting = !overUI && insideBox;
+                if (orbiting) BlurUIFocus();
+            }
+
+            if (!mouse.middleButton.isPressed)
+                orbiting = false;
+        }
+
+        static bool IsOverUI(Vector2 screenPosition) =>
+            ParametersPanel.PointerOver
+            || CreativeBar.PointerOver || ParticleInspector.PointerOver
+            || ParametersPanel.IsPointerOverUI(screenPosition)
+            || CreativeBar.IsPointerOverUI(screenPosition);
+
+        static void BlurUIFocus()
+        {
+            ParametersPanel.BlurFocusedInput();
+            CreativeBar.BlurFocusedInput();
+        }
+    }
+}
+
+
+===== SimulationChamber.cs =====
+
+using Automica.Core;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Automica.View
+{
+    [DefaultExecutionOrder(100)] // chạy sau camera để không trễ một khung hình
+    public class SimulationChamber : MonoBehaviour
+    {
+        const int Points = 8; // Gradient của Unity chỉ nhận tối đa 8 khóa
+
+        [SerializeField] Vector3 baseSize = new Vector3(100f, 100f, 100f); // Å, mức 1x
+        [SerializeField, Range(1, 10)] int scale = 1;
+        [SerializeField] Material lineMaterial;   // shader Sprites/Default
+        [SerializeField] Camera view;
+
+        [Header("Độ dày")]
+        [SerializeField] float pixelWidth = 1.5f;
+        [SerializeField] float minWidthRatio = 0.00002f; // theo MaxSide
+        [SerializeField] float maxWidthRatio = 0.01f;
+
+        [Header("Mờ dần, khoảng cách theo MaxSide")]
+        [SerializeField] float fadeStart = 0.5f;
+        [SerializeField] float fadeEnd = 4f;
+        [SerializeField, Range(0f, 1f)] float farAlpha = 0.25f;
+
+        readonly LineRenderer[] edges = new LineRenderer[12];
+        readonly Keyframe[] widths = new Keyframe[Points];
+        readonly GradientAlphaKey[] alphas = new GradientAlphaKey[Points];
+        readonly GradientColorKey[] colors =
+            { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) };
+        readonly AnimationCurve curve = new AnimationCurve();
+        readonly Gradient gradient = new Gradient();
+
+        public Vector3 Size => baseSize * scale;
+        public float MaxSide => Mathf.Max(Size.x, Size.y, Size.z);
+
+        public bool IsScreenPointInsideBox(Vector2 screenPoint)
+        {
+            Camera camera = view != null ? view : Camera.main;
+            if (camera == null) return false;
+
+            Vector3 half = Size * 0.5f;
+            float minX = float.PositiveInfinity;
+            float maxX = float.NegativeInfinity;
+            float minY = float.PositiveInfinity;
+            float maxY = float.NegativeInfinity;
+            bool hasVisibleCorner = false;
+
+            for (int x = -1; x <= 1; x += 2)
+                for (int y = -1; y <= 1; y += 2)
+                    for (int z = -1; z <= 1; z += 2)
+                    {
+                        Vector3 worldCorner = transform.position + Vector3.Scale(
+                            half, new Vector3(x, y, z));
+                        Vector3 screenCorner = camera.WorldToScreenPoint(worldCorner);
+                        if (screenCorner.z <= 0f) continue;
+
+                        hasVisibleCorner = true;
+                        minX = Mathf.Min(minX, screenCorner.x);
+                        maxX = Mathf.Max(maxX, screenCorner.x);
+                        minY = Mathf.Min(minY, screenCorner.y);
+                        maxY = Mathf.Max(maxY, screenCorner.y);
+                    }
+
+            return hasVisibleCorner
+                && screenPoint.x >= minX && screenPoint.x <= maxX
+                && screenPoint.y >= minY && screenPoint.y <= maxY;
+        }
+
+        public void SetScale(int value)
+        {
+            scale = value;
+            Debug.Log("Cạnh khối: " + UnitFormatter.Length(MaxSide));
+        }
+
+        void Start()
+        {
+            if (view == null) view = Camera.main;
+            for (int i = 0; i < 12; i++)
+            {
+                var go = new GameObject("Edge" + i);
+                go.transform.SetParent(transform, false);
+                var line = go.AddComponent<LineRenderer>();
+                line.useWorldSpace = true;
+                line.positionCount = Points;
+                line.alignment = LineAlignment.View;
+                line.shadowCastingMode = ShadowCastingMode.Off;
+                line.receiveShadows = false;
+                line.sharedMaterial = lineMaterial;
+                edges[i] = line;
+            }
+            SetScale(scale);
+        }
+
+        void LateUpdate()
+        {
+            Vector3 h = Size * 0.5f;
+            int e = 0;
+            for (int axis = 0; axis < 3; axis++)
+                for (int u = -1; u <= 1; u += 2)
+                    for (int v = -1; v <= 1; v += 2)
+                    {
+                        int j = (axis + 1) % 3, k = (axis + 2) % 3;
+                        Vector3 a = Vector3.zero;
+                        a[axis] = -h[axis];
+                        a[j] = u * h[j];
+                        a[k] = v * h[k];
+                        Vector3 b = a;
+                        b[axis] = h[axis];
+                        Draw(edges[e++], transform.position + a, transform.position + b);
+                    }
+        }
+
+        void Draw(LineRenderer line, Vector3 a, Vector3 b)
+        {
+            Transform cam = view.transform;
+            float side = MaxSide;
+            // chiều cao thế giới ứng với 1 pixel, tại độ sâu bằng 1
+            float perPixel = 2f * Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad) / view.pixelHeight;
+
+            for (int i = 0; i < Points; i++)
+            {
+                float t = i / (Points - 1f);
+                Vector3 p = Vector3.Lerp(a, b, t);
+                line.SetPosition(i, p);
+
+                float depth = Mathf.Max(Vector3.Dot(p - cam.position, cam.forward), view.nearClipPlane);
+                float width = Mathf.Clamp(depth * perPixel * pixelWidth,
+                                          side * minWidthRatio, side * maxWidthRatio);
+                widths[i] = new Keyframe(t, width);
+
+                float dist = Vector3.Distance(cam.position, p) / side;
+                float fade = Mathf.InverseLerp(fadeStart, fadeEnd, dist);
+                alphas[i] = new GradientAlphaKey(Mathf.Lerp(1f, farAlpha, fade), t);
+            }
+
+            // tiếp tuyến tuyến tính giữa các khóa
+            for (int i = 0; i < Points - 1; i++)
+            {
+                float slope = (widths[i + 1].value - widths[i].value) * (Points - 1);
+                widths[i].outTangent = slope;
+                widths[i + 1].inTangent = slope;
+            }
+
+            curve.keys = widths;
+            line.widthCurve = curve;
+            gradient.SetKeys(colors, alphas);
+            line.colorGradient = gradient;
+        }
+    }
+}

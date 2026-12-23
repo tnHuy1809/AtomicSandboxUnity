@@ -12,6 +12,21 @@ public class ParametersPanel : MonoBehaviour
     public static bool PointerOver { get; private set; }
     public static bool Typing { get; private set; }
 
+    private static VisualElement rootElement;
+
+    public static bool IsPointerOverUI(Vector2 screenPosition)
+    {
+        if (rootElement?.panel == null) return PointerOver;
+        Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(rootElement.panel, screenPosition);
+        return rootElement.panel.Pick(panelPosition) != null;
+    }
+
+    public static void BlurFocusedInput()
+    {
+        rootElement?.focusController?.focusedElement?.Blur();
+        Typing = false;
+    }
+
     public float Temperature { get; private set; } = 300f;   // K
     public float Speed { get; private set; } = 1000f;        // fs/s
     public int ChamberScale { get; private set; } = 1;
@@ -31,6 +46,7 @@ public class ParametersPanel : MonoBehaviour
         root.Clear();
         root.styleSheets.Add(style);
         root.pickingMode = PickingMode.Ignore;
+        rootElement = root;
 
         panel = Box(root, "side");
         panel.RegisterCallback<PointerEnterEvent>(_ => PointerOver = true);
@@ -93,7 +109,11 @@ public class ParametersPanel : MonoBehaviour
         SetComposition(0, 0, 0);
     }
 
-    private void OnDisable() => PointerOver = Typing = false;
+    private void OnDisable()
+    {
+        PointerOver = Typing = false;
+        rootElement = null;
+    }
 
     private void Update()
     {
@@ -148,24 +168,39 @@ public class ParametersPanel : MonoBehaviour
         Text(limits, $"{min:0}", "limit");
         Text(limits, $"{max:0} {unit}", "limit");
 
+        float validValue = Mathf.Clamp(Mathf.Round(start), min, max);
+
+        void RestoreValidValue()
+        {
+            field.SetValueWithoutNotify(validValue.ToString("0", CultureInfo.InvariantCulture));
+            field.RemoveFromClassList("invalid");
+        }
+
         void Set(float v)
         {
-            v = Mathf.Round(v);
+            v = Mathf.Clamp(Mathf.Round(v), min, max);
+            validValue = v;
             apply(v);
-            slider.SetValueWithoutNotify(v);
-            field.SetValueWithoutNotify(v.ToString("0"));
+            slider.SetValueWithoutNotify(validValue);
+            field.SetValueWithoutNotify(validValue.ToString("0", CultureInfo.InvariantCulture));
             field.RemoveFromClassList("invalid");
             if (volume != null) UpdateDerived();
         }
         slider.RegisterValueChangedCallback(e => Set(e.newValue));
         field.RegisterValueChangedCallback(e =>
         {
-            if (float.TryParse(e.newValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
-                && v >= min && v <= max) Set(v);
-            else field.AddToClassList("invalid");
+            if (int.TryParse(e.newValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)
+                && v >= min && v <= max)
+                Set(v);
+            else
+                RestoreValidValue();
         });
         field.RegisterCallback<FocusInEvent>(_ => Typing = true);
-        field.RegisterCallback<FocusOutEvent>(_ => Typing = false);
+        field.RegisterCallback<FocusOutEvent>(_ =>
+        {
+            Typing = false;
+            RestoreValidValue();
+        });
         Set(start);
     }
 
@@ -206,4 +241,5 @@ public class ParametersPanel : MonoBehaviour
         parent.Add(b);
         return b;
     }
+
 }
