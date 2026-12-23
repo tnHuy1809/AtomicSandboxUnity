@@ -1,0 +1,209 @@
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+[RequireComponent(typeof(UIDocument))]
+public class ParametersPanel : MonoBehaviour
+{
+    [SerializeField] private StyleSheet style;
+    [SerializeField] private CreativeBar creativeBar;
+    [SerializeField] private float baseSide = 100f; // Å, cạnh hộp 1x
+
+    public static bool PointerOver { get; private set; }
+    public static bool Typing { get; private set; }
+
+    public float Temperature { get; private set; } = 300f;   // K
+    public float Speed { get; private set; } = 1000f;        // fs/s
+    public int ChamberScale { get; private set; } = 1;
+    public bool Running { get; private set; } = true;
+
+    public event System.Action<int> ChamberScaleChanged;
+    public event System.Action ResetClicked;
+
+    private VisualElement panel;
+    private Label status, measuredT, pressure, ideal, volume, time, total, protons, neutrons, electrons, charge, state;
+    private double elapsedPs;
+    private int particleCount;
+
+    private void OnEnable()
+    {
+        var root = GetComponent<UIDocument>().rootVisualElement;
+        root.Clear();
+        root.styleSheets.Add(style);
+        root.pickingMode = PickingMode.Ignore;
+
+        panel = Box(root, "side");
+        panel.RegisterCallback<PointerEnterEvent>(_ => PointerOver = true);
+        panel.RegisterCallback<PointerLeaveEvent>(_ => PointerOver = false);
+
+        var header = Box(panel, "head");
+        Text(header, "Parameters", "h1");
+        Btn(header, ">|", "square", () => panel.AddToClassList("side--closed"));
+        Btn(panel, "<", "tab", () => panel.RemoveFromClassList("side--closed"));
+
+        var scroll = new ScrollView();
+        scroll.AddToClassList("body");
+        panel.Add(scroll);
+
+        var c = Section(scroll, "CONTROLS");
+        Control(c, "Temperature", "K", 0f, 500f, Temperature, v => Temperature = v);
+        Control(c, "Simulation speed", "fs/s", 250f, 2500f, Speed, v => Speed = v);
+        var row = Box(c, "row");
+        Button pause = null;
+        pause = Btn(row, "Pause", "btn", () =>
+        {
+            Running = !Running;
+            pause.text = Running ? "Pause" : "Play";
+            status.text = Running ? "● Running" : "● Paused";
+            status.EnableInClassList("paused", !Running);
+        });
+        Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
+        status = Text(row, "● Running", "status");
+
+        var size = Box(Section(scroll, "CHAMBER SIZE"), "segments");
+        foreach (var s in new[] { 1, 5, 10 })
+        {
+            Button b = null;
+            b = Btn(size, s + "x", "segment", () =>
+            {
+                ChamberScale = s;
+                foreach (var other in size.Children()) other.EnableInClassList("active", other == b);
+                UpdateDerived();
+                ChamberScaleChanged?.Invoke(s);
+            });
+            b.EnableInClassList("active", s == ChamberScale);
+        }
+
+        var m = Section(scroll, "MEASUREMENTS");
+        measuredT = Line(m, "Measured temperature");
+        pressure = Line(m, "Pressure");
+        ideal = Line(m, "Ideal gas reference");
+        volume = Line(m, "Volume");
+        time = Line(m, "Elapsed time");
+
+        var k = Section(scroll, "COMPOSITION");
+        total = Line(k, "Total particles N");
+        protons = Line(k, "Protons");
+        neutrons = Line(k, "Neutrons");
+        electrons = Line(k, "Electrons");
+        charge = Line(k, "Net charge Q");
+        state = Text(k, "", "state");
+
+        SetMeasurements(null, null);
+        SetComposition(0, 0, 0);
+    }
+
+    private void OnDisable() => PointerOver = Typing = false;
+
+    private void Update()
+    {
+        if (creativeBar != null) panel.style.bottom = creativeBar.Height;
+        if (Running) elapsedPs += Speed * Time.deltaTime / 1000.0;
+        time.text = $"{elapsedPs:0.00} ps";
+    }
+
+    /// Phần mô phỏng gọi hàm này. null = chưa đo được.
+    public void SetMeasurements(float? kelvin, float? megaPascal)
+    {
+        measuredT.text = kelvin.HasValue ? $"{kelvin:0.0} K" : "—";
+        pressure.text = megaPascal.HasValue ? $"{megaPascal:0.00} MPa" : "—";
+    }
+
+    public void SetComposition(int p, int n, int e)
+    {
+        particleCount = p + n + e;
+        total.text = particleCount.ToString();
+        protons.text = p.ToString();
+        neutrons.text = n.ToString();
+        electrons.text = e.ToString();
+        int q = p - e;
+        charge.text = q > 0 ? $"+{q} e" : $"{q} e";
+        state.text = q > 0 ? "Positive" : q < 0 ? "Negative" : "Neutral";
+        state.EnableInClassList("positive", q > 0);
+        state.EnableInClassList("negative", q < 0);
+        UpdateDerived();
+    }
+
+    private void UpdateDerived()
+    {
+        double side = baseSide * ChamberScale;
+        double v = side * side * side; // Å³
+        volume.text = v.ToString("N0", CultureInfo.InvariantCulture) + " Å³";
+        double mpa = particleCount * 1.380649e-23 * Temperature / (v * 1e-30) / 1e6;
+        ideal.text = $"{mpa:0.###} MPa";
+    }
+
+    private void Control(VisualElement parent, string name, string unit,
+                         float min, float max, float start, System.Action<float> apply)
+    {
+        var row = Box(parent, "row");
+        Text(row, name, "name");
+        var field = new TextField { isDelayed = true };
+        field.AddToClassList("field");
+        row.Add(field);
+        Text(row, unit, "unit");
+        var slider = new Slider(min, max);
+        parent.Add(slider);
+        var limits = Box(parent, "row");
+        Text(limits, $"{min:0}", "limit");
+        Text(limits, $"{max:0} {unit}", "limit");
+
+        void Set(float v)
+        {
+            v = Mathf.Round(v);
+            apply(v);
+            slider.SetValueWithoutNotify(v);
+            field.SetValueWithoutNotify(v.ToString("0"));
+            field.RemoveFromClassList("invalid");
+            if (volume != null) UpdateDerived();
+        }
+        slider.RegisterValueChangedCallback(e => Set(e.newValue));
+        field.RegisterValueChangedCallback(e =>
+        {
+            if (float.TryParse(e.newValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+                && v >= min && v <= max) Set(v);
+            else field.AddToClassList("invalid");
+        });
+        field.RegisterCallback<FocusInEvent>(_ => Typing = true);
+        field.RegisterCallback<FocusOutEvent>(_ => Typing = false);
+        Set(start);
+    }
+
+    private static VisualElement Section(VisualElement parent, string title)
+    {
+        var s = Box(parent, "section");
+        Text(s, title, "h2");
+        return s;
+    }
+
+    private static Label Line(VisualElement parent, string name)
+    {
+        var row = Box(parent, "row");
+        Text(row, name, "name");
+        return Text(row, "", "value");
+    }
+
+    private static VisualElement Box(VisualElement parent, string cls)
+    {
+        var e = new VisualElement();
+        e.AddToClassList(cls);
+        parent.Add(e);
+        return e;
+    }
+
+    private static Label Text(VisualElement parent, string text, string cls)
+    {
+        var l = new Label(text);
+        l.AddToClassList(cls);
+        parent.Add(l);
+        return l;
+    }
+
+    private static Button Btn(VisualElement parent, string text, string cls, System.Action click)
+    {
+        var b = new Button(click) { text = text };
+        b.AddToClassList(cls);
+        parent.Add(b);
+        return b;
+    }
+}

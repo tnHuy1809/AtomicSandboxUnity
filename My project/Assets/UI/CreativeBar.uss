@@ -1,0 +1,275 @@
+
+/* =========================================
+   DEEP SPACE - GRAPHITE UI
+   Universe Sandbox Inspired
+========================================= */
+
+Button {
+    margin: 0;
+    padding: 0;
+    background-color: rgba(0,0,0,0);
+    border-width: 0;
+}
+
+Label {
+    margin: 0;
+    padding: 0;
+    color: rgb(185,188,194);
+}
+
+/* MAIN CONTAINER */
+
+.bar {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+
+    padding: 0 14px 8px 14px;
+
+    background-color: rgb(11,12,15);
+
+    border-top-width: 1px;
+    border-color: rgb(57,59,64);
+}
+
+/* LAYOUT */
+
+.header, .tabs, .footer, .mode, .card-top {
+    flex-direction: row;
+    align-items: center;
+}
+
+.tabs {
+    align-items: flex-end;
+}
+
+.spacer {
+    flex-grow: 1;
+}
+
+/* COLLAPSED BOTTOM BAR */
+
+.bar--closed {
+    width: auto;
+    left: 0;
+    right: 0;
+    height: 36px;
+    bottom: 0;
+    padding: 0 14px 8px 14px;
+    border-radius: 0;
+}
+
+.bar--closed .grip,
+.bar--closed .header,
+.bar--closed .panel {
+    display: none;
+}
+
+.open {
+    display: none;
+    width: 100%;
+    height: 36px;
+
+    color: rgb(225,226,230);
+    -unity-text-align: middle-center;
+}
+
+.bar--closed .open {
+    display: flex;
+}
+
+.toggle {
+    width: 28px;
+    height: 28px;
+
+    color: rgb(185,188,194);
+    -unity-text-align: middle-center;
+}
+
+/* NAVIGATION */
+
+.tab {
+    width: 130px;
+    height: 35px;
+
+    font-size: 12px;
+    -unity-font-style: bold;
+
+    color: rgb(135,138,145);
+    background-color: rgb(15,16,18);
+
+    border-width: 1px;
+    border-color: rgb(42,44,48);
+    border-radius: 0;
+}
+
+.tab:hover {
+    color: rgb(225,226,230);
+    background-color: rgb(25,26,29);
+}
+
+.tab--active {
+    height: 39px;
+
+    color: rgb(245,245,247);
+    background-color: rgb(19,20,23);
+
+    border-width: 1px;
+    border-color: rgb(57,59,64);
+    border-bottom-width: 0;
+
+    border-top-left-radius: 2px;
+    border-top-right-radius: 2px;
+}
+
+/* COUNTER */
+
+.count {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+
+    color: rgb(157,160,167);
+    margin-right: 12px;
+}
+
+/* SANDBOX STATUS */
+
+.mode {
+    height: 23px;
+    padding: 0 9px;
+
+    background-color: rgb(19,20,23);
+
+    border-width: 1px;
+    border-color: rgb(48,50,55);
+    border-radius: 2px;
+}
+
+.dot {
+    width: 6px;
+    height: 6px;
+
+    border-radius: 3px;
+
+    background-color: rgb(177,185,195);
+    margin-right: 6px;
+}
+
+.mode-text {
+    font-size: 10px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+
+    color: rgb(193,195,200);
+}
+
+/* CONTENT PANEL */
+
+.panel {
+    padding: 10px 9px;
+
+    background-color: rgb(19,20,23);
+
+    border-width: 1px;
+    border-color: rgb(57,59,64);
+    border-radius: 0;
+}
+
+/* ELEMENT CARDS */
+
+.cards {
+    height: 99px;
+}
+
+.card {
+    width: 105px;
+    height: 99px;
+
+    margin-right: 7px;
+    padding: 8px 9px;
+
+    align-items: stretch;
+
+    background-color: rgb(15,16,18);
+
+    border-width: 1px;
+    border-color: rgb(39,41,45);
+    border-radius: 3px;
+}
+
+.card:hover {
+    background-color: rgb(26,28,32);
+    border-color: rgb(99,103,111);
+}
+
+.card:active {
+    background-color: rgb(34,36,40);
+    border-color: rgb(143,147,155);
+}
+
+/* CARD INFORMATION */
+
+.card-top {
+    justify-content: space-between;
+}
+
+.symbol {
+    font-size: 15px;
+    -unity-font-style: bold;
+
+    color: rgb(235,236,239);
+}
+
+.number {
+    font-size: 9px;
+    color: rgb(111,114,121);
+}
+
+.icon {
+    height: 44px;
+}
+
+.element-image {
+    width: 100%;
+    height: 100%;
+}
+
+.title {
+    font-size: 10px;
+    color: rgb(165,168,174);
+    -unity-text-align: middle-center;
+}
+
+/* SCROLL BAR */
+
+.footer {
+    margin-top: 12px;
+}
+
+.track {
+    flex-grow: 1;
+    height: 3px;
+
+    border-radius: 1px;
+    background-color: rgb(34,35,39);
+}
+
+.fill {
+    position: absolute;
+
+    height: 3px;
+    border-radius: 1px;
+
+    background-color: rgb(166,169,177);
+}
+
+.hint {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1px;
+
+    color: rgb(124,127,134);
+    margin-left: 10px;
+}
