@@ -36,37 +36,14 @@ namespace Automica.View
         public Vector3 Size => baseSize * scale;
         public float MaxSide => Mathf.Max(Size.x, Size.y, Size.z);
 
-        public bool IsScreenPointInsideBox(Vector2 screenPoint)
+       public bool IsScreenPointInsideBox(Vector2 screenPoint)
         {
             Camera camera = view != null ? view : Camera.main;
             if (camera == null) return false;
 
-            Vector3 half = Size * 0.5f;
-            float minX = float.PositiveInfinity;
-            float maxX = float.NegativeInfinity;
-            float minY = float.PositiveInfinity;
-            float maxY = float.NegativeInfinity;
-            bool hasVisibleCorner = false;
-
-            for (int x = -1; x <= 1; x += 2)
-                for (int y = -1; y <= 1; y += 2)
-                    for (int z = -1; z <= 1; z += 2)
-                    {
-                        Vector3 worldCorner = transform.position + Vector3.Scale(
-                            half, new Vector3(x, y, z));
-                        Vector3 screenCorner = camera.WorldToScreenPoint(worldCorner);
-                        if (screenCorner.z <= 0f) continue;
-
-                        hasVisibleCorner = true;
-                        minX = Mathf.Min(minX, screenCorner.x);
-                        maxX = Mathf.Max(maxX, screenCorner.x);
-                        minY = Mathf.Min(minY, screenCorner.y);
-                        maxY = Mathf.Max(maxY, screenCorner.y);
-                    }
-
-            return hasVisibleCorner
-                && screenPoint.x >= minX && screenPoint.x <= maxX
-                && screenPoint.y >= minY && screenPoint.y <= maxY;
+            var bounds = new Bounds(transform.position, Size);
+            if (bounds.Contains(camera.transform.position)) return true;
+            return bounds.IntersectRay(camera.ScreenPointToRay(screenPoint));
         }
 
         public void SetScale(int value)

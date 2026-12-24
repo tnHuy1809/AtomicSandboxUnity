@@ -37,3 +37,4 @@ Button:hover { border-color: rgb(99,103,111); background-color: rgb(25,26,29); }
 .side--closed { width: 22px; }
 .side--closed > .head, .side--closed > .body { display: none; }
 .side--closed > .tab { display: flex; }
+.btn.active { background-color: rgb(34,36,40); border-color: rgb(143,147,155); }

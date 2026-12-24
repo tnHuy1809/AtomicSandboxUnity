@@ -14,22 +14,23 @@ namespace Automica.View
         [SerializeField] float focusSmoothTime = 0.25f; // giây
 
         float yaw, pitch;
-        Vector3 pivot, pivotVelocity;
+        Vector3 offset, offsetVelocity;
+
+        public void FocusOn(Transform target)
+        {
+            Target = target;
+            distance = Vector3.Distance(transform.position, target.position);
+            offset = transform.position + transform.forward * distance - target.position;
+            wantedDistance = focusDistance;
+            offsetVelocity = Vector3.zero;
+            distanceVelocity = 0f;
+        }
         float distance, wantedDistance, distanceVelocity;
         bool orbiting;
 
         /// Hạt đang được khóa làm tâm xoay, null = bay tự do.
         public Transform Target { get; private set; }
 
-        public void FocusOn(Transform target)
-        {
-            Target = target;
-            distance = Vector3.Distance(transform.position, target.position);
-            pivot = transform.position + transform.forward * distance; // không bị giật hình
-            wantedDistance = focusDistance;
-            pivotVelocity = Vector3.zero;
-            distanceVelocity = 0f;
-        }
 
         public void Unfocus() => Target = null;
 
@@ -60,7 +61,8 @@ namespace Automica.View
                 }
             }
 
-            pivot = Vector3.SmoothDamp(pivot, Target.position, ref pivotVelocity, focusSmoothTime);
+            offset = Vector3.SmoothDamp(offset, Vector3.zero, ref offsetVelocity, focusSmoothTime);
+            Vector3 pivot = Target.position + offset;
             distance = Mathf.SmoothDamp(distance, wantedDistance, ref distanceVelocity, focusSmoothTime);
             var rot = Quaternion.Euler(pitch, yaw, 0f);
             transform.SetPositionAndRotation(pivot - rot * Vector3.forward * distance, rot);
@@ -83,6 +85,9 @@ namespace Automica.View
                 BlurUIFocus();
 
             Vector2 pointer = mouse.position.ReadValue();
+            if ((mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame)
+            && !IsOverUI(pointer))
+            BlurUIFocus();
             UpdateOrbitState(mouse, pointer);
 
             // Đang khóa vào hạt (hạt bị xóa thì tự thoát)
@@ -140,7 +145,7 @@ namespace Automica.View
 
         void UpdateOrbitState(Mouse mouse, Vector2 pointer)
         {
-            if (mouse.middleButton.wasPressedThisFrame)
+            if (mouse.rightButton.wasPressedThisFrame)
             {
                 bool overUI = IsOverUI(pointer);
                 bool insideBox = chamber.IsScreenPointInsideBox(pointer);
@@ -148,7 +153,7 @@ namespace Automica.View
                 if (orbiting) BlurUIFocus();
             }
 
-            if (!mouse.middleButton.isPressed)
+            if (!mouse.rightButton.isPressed)
                 orbiting = false;
         }
 

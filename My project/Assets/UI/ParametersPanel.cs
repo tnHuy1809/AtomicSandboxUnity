@@ -17,6 +17,7 @@ public class ParametersPanel : MonoBehaviour
     public static bool IsPointerOverUI(Vector2 screenPosition)
     {
         if (rootElement?.panel == null) return PointerOver;
+        screenPosition.y = Screen.height - screenPosition.y;
         Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(rootElement.panel, screenPosition);
         return rootElement.panel.Pick(panelPosition) != null;
     }
@@ -47,7 +48,12 @@ public class ParametersPanel : MonoBehaviour
         root.styleSheets.Add(style);
         root.pickingMode = PickingMode.Ignore;
         rootElement = root;
-
+        
+        root.RegisterCallback<NavigationMoveEvent>(e =>
+        {
+            e.StopPropagation();
+            root.focusController.IgnoreEvent(e);
+        }, TrickleDown.TrickleDown);
         panel = Box(root, "side");
         panel.RegisterCallback<PointerEnterEvent>(_ => PointerOver = true);
         panel.RegisterCallback<PointerLeaveEvent>(_ => PointerOver = false);
@@ -75,6 +81,14 @@ public class ParametersPanel : MonoBehaviour
         });
         Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
         status = Text(row, "● Running", "status");
+
+        Button launch = null;
+        launch = Btn(c, "Launch: OFF", "btn", () =>
+        {
+            LaunchMode = !LaunchMode;
+            launch.text = LaunchMode ? "Launch: ON" : "Launch: OFF";
+            launch.EnableInClassList("active", LaunchMode);
+        });
 
         var size = Box(Section(scroll, "CHAMBER SIZE"), "segments");
         foreach (var s in new[] { 1, 5, 10 })
@@ -162,7 +176,7 @@ public class ParametersPanel : MonoBehaviour
         field.AddToClassList("field");
         row.Add(field);
         Text(row, unit, "unit");
-        var slider = new Slider(min, max);
+        var slider = new Slider(min, max) { focusable = false };
         parent.Add(slider);
         var limits = Box(parent, "row");
         Text(limits, $"{min:0}", "limit");
@@ -238,8 +252,12 @@ public class ParametersPanel : MonoBehaviour
     {
         var b = new Button(click) { text = text };
         b.AddToClassList(cls);
+        b.focusable = false;
         parent.Add(b);
         return b;
     }
+
+    public bool LaunchMode {get; private set;}
+
 
 }
