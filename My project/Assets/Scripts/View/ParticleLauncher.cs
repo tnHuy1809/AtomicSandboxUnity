@@ -7,8 +7,8 @@ public class ParticleLauncher : MonoBehaviour
     [SerializeField] ParametersPanel panel;
     [SerializeField] SimulationChamber chamber;
     [SerializeField] ParticleDragDrop particles;
-    [SerializeField] string particleId = "electron";
     [SerializeField] float spawnDistance = 10f;     // Å
+    [SerializeField] float launchVelocity = 20f;    // Å/fs
 
     void Update()
     {
@@ -24,6 +24,7 @@ public class ParticleLauncher : MonoBehaviour
         bounds.IntersectRay(ray, out float enter);
         Vector3 start = bounds.ClosestPoint(ray.GetPoint(Mathf.Max(enter, 0f) + spawnDistance));
 
-        particles.Spawn(particles.LaunchId, start, ray.direction * panel.LaunchVelocity);
+        float v = particles.LaunchId == "neutrino" ? 2000f : launchVelocity;
+        particles.Spawn(particles.LaunchId, start, ray.direction * v);
     }
 }

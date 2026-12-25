@@ -45,6 +45,7 @@ public class ParticleSimulation : MonoBehaviour
         foreach (var p in list)
         {
             p.Step(dt);
+            if (p.Id == "neutrino") continue;
             for (int k = 0; k < 3; k++)   // bật lại ở thành buồng
             {
                 float x = p.Position[k] - center[k];

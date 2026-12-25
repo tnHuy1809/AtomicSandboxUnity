@@ -12,6 +12,8 @@ public class ParticleDragDrop : MonoBehaviour
     [SerializeField] SimulationChamber chamber;
     [SerializeField] ParametersPanel parameters;
     [SerializeField] ElectricFieldView fieldView;
+    [SerializeField] PhotonSystem photons;
+    
     public readonly List<Particle> Particles = new();
     public IReadOnlyList<ParticleView> Views => views;
 
@@ -62,6 +64,11 @@ public class ParticleDragDrop : MonoBehaviour
             ToggleLaunch(source);
             return;       // đang Launch thì không kéo thả
         }
+
+        string slotId = source.name.Substring(0, source.name.Length - "-slot".Length);
+        if (ParticleCatalog.Find(slotId)?.family == "boson") return; 
+
+
         if (!prefab)
         {
             Debug.LogError("ParticleDragDrop chưa được gán ParticleView prefab.", this);
@@ -174,6 +181,12 @@ public class ParticleDragDrop : MonoBehaviour
         var def = ParticleCatalog.Find(id);
         if (def == null) return;
 
+        if (def.family == "boson")
+        {
+            photons.Emit(position, velocity, def.energyEv);   // chỉ lấy hướng
+            return;
+        }
+
         var particle = new Particle
         {
             Id = id, DisplayName = def.label,
@@ -214,5 +227,17 @@ public class ParticleDragDrop : MonoBehaviour
     {
         if (parameters && !parameters.LaunchMode && LaunchId != null)
             ClearLaunchSelection();
+    }
+    void LateUpdate()
+    {
+        if (!chamber) return;
+        float limit = chamber.MaxSide * 2f;
+        for (int i = views.Count - 1; i >= 0; i--)
+        {
+            Particle p = views[i].Model;
+            if (p.Id == "neutrino" &&
+                (p.Position - chamber.transform.position).sqrMagnitude > limit * limit)
+                Remove(views[i]);
+        }
     }
 }

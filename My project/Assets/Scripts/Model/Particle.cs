@@ -29,7 +29,10 @@ public class Particle
 
     public void Step(float dt)   // dt tính bằng fs
     {
-        Velocity += Force / Mass * dt;
+        // Hạt không khối lượng (ví dụ photon) không dùng tích phân gia tốc F/m.
+        // Giữ vận tốc khởi tạo và chỉ tiến vị trí theo vận tốc đó.
+        if (Mass > 0f)
+            Velocity += Force / Mass * dt;
         Position += Velocity * dt;
         Force = Vector3.zero;
         Record();

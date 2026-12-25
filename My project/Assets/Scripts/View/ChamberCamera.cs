@@ -37,7 +37,7 @@ namespace Automica.View
         void Orbit(Mouse mouse, Keyboard keys)
         {
             bool leave = keys.escapeKey.isPressed || keys.wKey.isPressed || keys.aKey.isPressed
-                || keys.sKey.isPressed || keys.dKey.isPressed || keys.spaceKey.isPressed
+                || keys.sKey.isPressed || keys.dKey.isPressed
                 || keys.xKey.isPressed || keys.eKey.isPressed || keys.qKey.isPressed;
             if (leave) { Unfocus(); return; }
 
@@ -117,8 +117,8 @@ namespace Automica.View
             float boost = keys.leftShiftKey.isPressed ? 3f : 1f;
             Vector3 move = rot * input.normalized * (side * moveSpeed * boost * Time.deltaTime);
 
-            // Space bay lên, X bay xuống theo trục đứng của thế giới (E/Q vẫn dùng được)
-            float vertical = Axis(keys.spaceKey.isPressed || keys.eKey.isPressed,
+            // E bay lên, X/Q bay xuống theo trục đứng của thế giới.
+            float vertical = Axis(keys.eKey.isPressed,
                                   keys.xKey.isPressed || keys.qKey.isPressed);
             move += Vector3.up * (vertical * side * moveSpeed * boost * Time.deltaTime);
 

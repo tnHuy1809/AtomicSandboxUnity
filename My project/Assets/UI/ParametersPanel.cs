@@ -1,5 +1,6 @@
 using System.Globalization;
 using UnityEngine;
+using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
 
 [RequireComponent(typeof(UIDocument))]
@@ -47,6 +48,7 @@ public class ParametersPanel : MonoBehaviour
 
     private VisualElement panel;
     private Label status, measuredT, pressure, ideal, volume, time, total, protons, neutrons, electrons, charge, state;
+    private Button pauseButton;
     private double elapsedPs;
     private int particleCount;
 
@@ -79,16 +81,9 @@ public class ParametersPanel : MonoBehaviour
 
         var c = Section(scroll, "CONTROLS");
         
-        Control(c, "Simulation speed", "as/s", 250f, 2500f, Speed, v => Speed = v);
+        Control(c, "Simulation speed", "as/s", 0.00005f, 2500f, Speed, v => Speed = v, decimals: 5);
         var row = Box(c, "row");
-        Button pause = null;
-        pause = Btn(row, "Pause", "btn", () =>
-        {
-            Running = !Running;
-            pause.text = Running ? "Pause" : "Play";
-            status.text = Running ? "● Running" : "● Paused";
-            status.EnableInClassList("paused", !Running);
-        });
+        pauseButton = Btn(row, "Pause", "btn", ToggleRunning);
         Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
         status = Text(row, "● Running", "status");
 
@@ -222,9 +217,22 @@ public class ParametersPanel : MonoBehaviour
 
     private void Update()
     {
+        var keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame && !Typing)
+            ToggleRunning();
+
         if (creativeBar != null) panel.style.bottom = creativeBar.Height;
         if (Running) elapsedPs += Speed * Time.deltaTime / 1e6;
         time.text = $"{elapsedPs * 1000:0.00} fs";
+    }
+
+    private void ToggleRunning()
+    {
+        Running = !Running;
+        if (pauseButton != null) pauseButton.text = Running ? "Pause" : "Play";
+        if (status == null) return;
+        status.text = Running ? "● Running" : "● Paused";
+        status.EnableInClassList("paused", !Running);
     }
 
     /// Phần mô phỏng gọi hàm này. null = chưa đo được.
@@ -259,7 +267,8 @@ public class ParametersPanel : MonoBehaviour
     }
 
     private void Control(VisualElement parent, string name, string unit,
-                         float min, float max, float start, System.Action<float> apply)
+                         float min, float max, float start, System.Action<float> apply,
+                         int decimals = 0)
     {
         var row = Box(parent, "row");
         Text(row, name, "name");
@@ -270,32 +279,34 @@ public class ParametersPanel : MonoBehaviour
         var slider = new Slider(min, max) { focusable = false };
         parent.Add(slider);
         var limits = Box(parent, "row");
-        Text(limits, $"{min:0}", "limit");
-        Text(limits, $"{max:0} {unit}", "limit");
+        string format = decimals > 0 ? "0.#####" : "0";
+        Text(limits, min.ToString(format, CultureInfo.InvariantCulture), "limit");
+        Text(limits, $"{max.ToString(format, CultureInfo.InvariantCulture)} {unit}", "limit");
 
-        float validValue = Mathf.Clamp(Mathf.Round(start), min, max);
+        float factor = Mathf.Pow(10f, decimals);
+        float validValue = Mathf.Clamp(Mathf.Round(start * factor) / factor, min, max);
 
         void RestoreValidValue()
         {
-            field.SetValueWithoutNotify(validValue.ToString("0", CultureInfo.InvariantCulture));
+            field.SetValueWithoutNotify(validValue.ToString(format, CultureInfo.InvariantCulture));
             field.RemoveFromClassList("invalid");
         }
 
         void Set(float v)
         {
-            v = Mathf.Clamp(Mathf.Round(v), min, max);
+            v = Mathf.Clamp(Mathf.Round(v * factor) / factor, min, max);
             validValue = v;
             apply(v);
             slider.SetValueWithoutNotify(validValue);
-            field.SetValueWithoutNotify(validValue.ToString("0", CultureInfo.InvariantCulture));
+            field.SetValueWithoutNotify(validValue.ToString(format, CultureInfo.InvariantCulture));
             field.RemoveFromClassList("invalid");
             if (volume != null) UpdateDerived();
         }
         slider.RegisterValueChangedCallback(e => Set(e.newValue));
         field.RegisterValueChangedCallback(e =>
         {
-            if (int.TryParse(e.newValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)
-                && v >= min && v <= max)
+            if (float.TryParse(e.newValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
+                && !float.IsNaN(v) && !float.IsInfinity(v) && v >= min && v <= max)
                 Set(v);
             else
                 RestoreValidValue();
