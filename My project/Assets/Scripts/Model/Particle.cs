@@ -1,4 +1,5 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 public class Particle
 {
@@ -15,6 +16,12 @@ public class Particle
     public Vector3 Position;   // Å
     public Vector3 Velocity;   // Å/fs  
     public Vector3 Force;      // u·Å/fs²
+    
+    public readonly List<Vector3> Trail = new();
+    const float TrailSpacing = 0.1f;   // Å giữa hai điểm
+    const int TrailLength = 500;       // số điểm tối đa
+
+    
 
     public void AddForce(Vector3 f) => Force += f;
 
@@ -23,5 +30,14 @@ public class Particle
         Velocity += Force / Mass * dt;
         Position += Velocity * dt;
         Force = Vector3.zero;
+        Record();
+    }
+
+    void Record()
+    {
+        if (Trail.Count > 0 &&
+            (Position - Trail[^1]).sqrMagnitude < TrailSpacing * TrailSpacing) return;
+        Trail.Add(Position);
+        if (Trail.Count > TrailLength) Trail.RemoveAt(0);
     }
 }

@@ -674,6 +674,55 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   document: {fileID: 671619400}
   chamberCamera: {fileID: 330585548}
+--- !u!1 &977365762
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 977365764}
+  - component: {fileID: 977365763}
+  m_Layer: 0
+  m_Name: ParticleLauncher
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &977365763
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 977365762}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: 27b07edce8d025d4fbd3977dd40d6270, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::ParticleLauncher
+  panel: {fileID: 900000004}
+  chamber: {fileID: 1599834789}
+  particlePrefab: {fileID: 1842510634642269596, guid: 010232d85c0c93d46a6197408c7c1c68, type: 3}
+  launchSpeed: 0.02
+  spawnDistance: 10
+--- !u!4 &977365764
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 977365762}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: 0.24047, y: 1.29493, z: -4.18608}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1599834788
 GameObject:
   m_ObjectHideFlags: 0
@@ -739,3 +788,4 @@ SceneRoots:
   - {fileID: 671619401}
   - {fileID: 900000002}
   - {fileID: 900000102}
+  - {fileID: 977365764}

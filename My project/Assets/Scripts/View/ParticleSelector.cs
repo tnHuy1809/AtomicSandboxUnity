@@ -19,6 +19,11 @@ public class ParticleSelector : MonoBehaviour
     float lastClickTime;
     Vector2 pointerDownPosition;
     bool pointerCanSelect;
+    
+    ParticleView pressed;
+    bool dragging;
+    Plane dragPlane;
+    Vector3 grabOffset;
 
     [SerializeField] float clickDragThreshold = 6f;
 
@@ -49,19 +54,57 @@ public class ParticleSelector : MonoBehaviour
             || ParticleInspector.PointerOver;
         ParticleView hovered = overUI ? null : Pick(cam, mouse.position.ReadValue());
 
+        Vector2 pointer = mouse.position.ReadValue();
+
         if (mouse.leftButton.wasPressedThisFrame)
         {
-            pointerDownPosition = mouse.position.ReadValue();
+            pointerDownPosition = pointer;
             pointerCanSelect = !overUI;
+            pressed = overUI ? null : Pick(cam, pointer);
+            dragging = false;
+
+            if (pressed)
+            {
+                // mặt phẳng kéo đi qua hạt, song song màn hình
+                dragPlane = new Plane(-cam.transform.forward, pressed.transform.position);
+                Ray ray = cam.ScreenPointToRay(pointer);
+                if (dragPlane.Raycast(ray, out float d))
+                    grabOffset = pressed.transform.position - ray.GetPoint(d);
+            }
+        }
+
+        if (mouse.leftButton.isPressed && pressed && pressed.transform != chamberCamera.Target)
+        {
+            if (!dragging && Vector2.Distance(pointerDownPosition, pointer) > clickDragThreshold)
+            {
+                dragging = true;
+                selected = pressed;
+            }
+            if (dragging)
+            {
+                Ray ray = cam.ScreenPointToRay(pointer);
+                if (dragPlane.Raycast(ray, out float d))
+                    particles.Move(pressed, ray.GetPoint(d) + grabOffset);
+            }
         }
 
         if (mouse.leftButton.wasReleasedThisFrame)
         {
-            bool isClick = Vector2.Distance(pointerDownPosition, mouse.position.ReadValue())
-                <= clickDragThreshold;
+            bool isClick = !dragging
+                && Vector2.Distance(pointerDownPosition, pointer) <= clickDragThreshold;
             if (pointerCanSelect && isClick && !overUI)
-                Click(Pick(cam, mouse.position.ReadValue()));
+                Click(Pick(cam, pointer));
             pointerCanSelect = false;
+            pressed = null;
+            dragging = false;
+        }
+
+        var keys = Keyboard.current;
+        if (keys != null && keys.deleteKey.wasPressedThisFrame
+            && !ParametersPanel.Typing && selected)
+        {
+            particles.Remove(selected);
+            selected = lastClicked = pressed = null;
         }
 
         Place(selectedLabel, selected, cam);

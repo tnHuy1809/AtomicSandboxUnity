@@ -10,6 +10,8 @@ public class ParticleView : MonoBehaviour
 
     public void Bind(Particle particle) => model = particle;
 
+    public static bool ShowTrail = true;
+
     void LateUpdate()
     {
         if (model != null) transform.position = model.Position;
@@ -21,7 +23,33 @@ public class ParticleView : MonoBehaviour
 
         float unitsPerPixel = 2f * depth
             * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / cam.pixelHeight;
+
+        if (model != null) DrawTrail(unitsPerPixel * 1.5f);
         float diameter = model != null ? model.Diameter : Particle.DefaultDiameter;
         transform.localScale = Vector3.one * Mathf.Max(diameter, unitsPerPixel * minPixels);
+    }
+    
+    LineRenderer trail;
+
+    void DrawTrail(float width)
+    {
+        if (!trail)
+        {
+            var go = new GameObject("Trail");
+            go.transform.SetParent(transform, false);
+            trail = go.AddComponent<LineRenderer>();
+            trail.useWorldSpace = true;
+            trail.material = new Material(Shader.Find("Sprites/Default"));
+            var color = model.Charge > 0 ? new Color(1f, 0.4f, 0.3f)
+                    : model.Charge < 0 ? new Color(0.3f, 0.8f, 1f) : Color.gray;
+            trail.startColor = new Color(color.r, color.g, color.b, 0f);  // đuôi
+            trail.endColor = color;                                       // đầu
+        }
+
+        trail.enabled = ShowTrail;
+
+        trail.widthMultiplier = width;
+        trail.positionCount = model.Trail.Count;
+        for (int i = 0; i < model.Trail.Count; i++) trail.SetPosition(i, model.Trail[i]);
     }
 }

@@ -9,6 +9,11 @@ public class ParametersPanel : MonoBehaviour
     [SerializeField] private CreativeBar creativeBar;
     [SerializeField] private float baseSide = 100f; // Å, cạnh hộp 1x
 
+    [SerializeField] ElectricFieldView fieldView;
+
+    [SerializeField] private BoxFieldView boxField;
+
+
     public static bool PointerOver { get; private set; }
     public static bool Typing { get; private set; }
 
@@ -43,6 +48,7 @@ public class ParametersPanel : MonoBehaviour
 
     private void OnEnable()
     {
+        
         var root = GetComponent<UIDocument>().rootVisualElement;
         root.Clear();
         root.styleSheets.Add(style);
@@ -69,7 +75,7 @@ public class ParametersPanel : MonoBehaviour
 
         var c = Section(scroll, "CONTROLS");
         Control(c, "Temperature", "K", 0f, 500f, Temperature, v => Temperature = v);
-        Control(c, "Simulation speed", "fs/s", 250f, 2500f, Speed, v => Speed = v);
+        Control(c, "Simulation speed", "as/s", 250f, 2500f, Speed, v => Speed = v);
         var row = Box(c, "row");
         Button pause = null;
         pause = Btn(row, "Pause", "btn", () =>
@@ -82,12 +88,49 @@ public class ParametersPanel : MonoBehaviour
         Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
         status = Text(row, "● Running", "status");
 
+        //Launch mode button
         Button launch = null;
         launch = Btn(c, "Launch: OFF", "btn", () =>
         {
             LaunchMode = !LaunchMode;
             launch.text = LaunchMode ? "Launch: ON" : "Launch: OFF";
             launch.EnableInClassList("active", LaunchMode);
+        });
+
+        //electric field
+        bool fieldOn = false;
+        Button fieldButton = null;
+        fieldButton = Btn(c, "Electric field: OFF", "btn", () =>
+        {
+            if (!fieldView)
+            {
+                Debug.LogWarning("ParametersPanel chưa được gán ElectricFieldView.", this);
+                return;
+            }
+            fieldOn = !fieldOn;
+            fieldView.SetVisible(fieldOn);
+            fieldButton.text = fieldOn ? "Electric field: ON" : "Electric field: OFF";
+            fieldButton.EnableInClassList("active", fieldOn);
+        });
+
+        //electric field all of box
+        bool boxOn = false;
+        Button boxButton = null;
+        boxButton = Btn(c, "Box field: OFF", "btn", () =>
+        {
+            if (!boxField) return;
+            boxOn = !boxOn;
+            boxField.SetVisible(boxOn);
+            boxButton.text = boxOn ? "Box field: ON" : "Box field: OFF";
+            boxButton.EnableInClassList("active", boxOn);
+        });
+
+        // Trail button
+        Button trailButton = null;
+        trailButton = Btn(c, "Trail: ON", "btn", () =>
+        {
+            ParticleView.ShowTrail = !ParticleView.ShowTrail;
+            trailButton.text = ParticleView.ShowTrail ? "Trail: ON" : "Trail: OFF";
         });
 
         var size = Box(Section(scroll, "CHAMBER SIZE"), "segments");
@@ -132,8 +175,8 @@ public class ParametersPanel : MonoBehaviour
     private void Update()
     {
         if (creativeBar != null) panel.style.bottom = creativeBar.Height;
-        if (Running) elapsedPs += Speed * Time.deltaTime / 1000.0;
-        time.text = $"{elapsedPs:0.00} ps";
+        if (Running) elapsedPs += Speed * Time.deltaTime / 1e6;
+        time.text = $"{elapsedPs * 1000:0.00} fs";
     }
 
     /// Phần mô phỏng gọi hàm này. null = chưa đo được.

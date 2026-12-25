@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Automica.View;
 using UnityEngine;
 using UnityEngine.UIElements;
+using System.Linq;
 
 public class ParticleDragDrop : MonoBehaviour
 {
@@ -10,7 +11,7 @@ public class ParticleDragDrop : MonoBehaviour
     [SerializeField] ParticleView prefab;
     [SerializeField] SimulationChamber chamber;
     [SerializeField] ParametersPanel parameters;
-
+    [SerializeField] ElectricFieldView fieldView;
     public readonly List<Particle> Particles = new();
     public IReadOnlyList<ParticleView> Views => views;
 
@@ -43,6 +44,7 @@ public class ParticleDragDrop : MonoBehaviour
 
         parameters.ResetClicked += Clear;
         if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
+        fieldView.Source = () => Particles.Select(p => (p.Position, p.Charge));
     }
 
     void OnDestroy()
@@ -87,6 +89,15 @@ public class ParticleDragDrop : MonoBehaviour
                 DisplayName = title?.text ?? id,
                 Position = WorldPoint(e.position)
             };
+
+            var def = ParticleCatalog.Find(id);
+            if (def != null)
+            {
+                particle.Mass = def.mass;
+                particle.Charge = def.charge;
+                particle.Diameter = def.displayDiameter;
+            }
+
             ghost.Bind(particle);
             Particles.Add(particle);
             views.Add(ghost);
@@ -126,5 +137,47 @@ public class ParticleDragDrop : MonoBehaviour
         return Vector3.Max(center - half, Vector3.Min(center + half, pos));
     }
 
+    public void Move(ParticleView view, Vector3 position)
+    {
+        Vector3 center = chamber.transform.position;
+        Vector3 half = chamber.Size * 0.5f;
+        position = Vector3.Max(center - half, Vector3.Min(center + half, position));
+        
+        view.Model.Trail.Clear();
+
+        view.Model.Position = position;
+        view.Model.Velocity = Vector3.zero;
+        view.transform.position = position;
+    }
+
+    public void Remove(ParticleView view)
+    {
+        if (!view || !views.Remove(view)) return;
+        Particles.Remove(view.Model);
+        Destroy(view.gameObject);
+        parameters.SetComposition(0, 0, Particles.Count);
+    }
+    void UpdateComposition()
+    {
+        int Count(string id) => Particles.FindAll(x => x.Id == id).Count;
+        parameters.SetComposition(Count("proton"), Count("neutron"), Count("electron"));
+    }
     
+    public void Spawn(string id, Vector3 position, Vector3 velocity)
+    {
+        var def = ParticleCatalog.Find(id);
+        if (def == null) return;
+
+        var particle = new Particle
+        {
+            Id = id, DisplayName = def.label,
+            Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
+            Position = position, Velocity = velocity
+        };
+        var view = Instantiate(prefab, position, Quaternion.identity);
+        view.Bind(particle);
+        Particles.Add(particle);
+        views.Add(view);
+        UpdateComposition();
+    }
 }

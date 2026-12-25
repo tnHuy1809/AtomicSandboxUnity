@@ -1,0 +1,23 @@
+using System;
+using UnityEngine;
+
+[Serializable]
+public class ParticleDef
+{
+    public string id, label, image, family;
+    public float mass, charge, displayDiameter, chargeRadiusFm;
+    public float spin, magneticMoment, lifetime;
+    public int leptonNumber, baryonNumber;
+}
+
+public static class ParticleCatalog
+{
+    [Serializable] class List { public ParticleDef[] particles; }
+    static ParticleDef[] all;
+
+    public static ParticleDef Find(string id)
+    {
+        all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("particles").text).particles;
+        return Array.Find(all, p => p.id == id);
+    }
+}
