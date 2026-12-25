@@ -4,7 +4,7 @@ using UnityEngine;
 [Serializable]
 public class ParticleDef
 {
-    public string id, label, image, family;
+    public string id, label, image, meshImage, family;
     public float mass, charge, displayDiameter, chargeRadiusFm;
     public float spin, magneticMoment, lifetime;
     public int leptonNumber, baryonNumber;

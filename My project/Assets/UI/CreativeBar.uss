@@ -180,17 +180,20 @@ Label {
 /* ELEMENT CARDS */
 
 .cards {
+    width: 100%;
     height: 99px;
 }
 
 .card {
     width: 105px;
     height: 99px;
+    flex-shrink: 0;
 
     margin-right: 7px;
-    padding: 8px 9px;
+    padding: 7px 8px;
 
-    align-items: stretch;
+    align-items: center;
+    justify-content: center;
 
     background-color: rgb(15,16,18);
 
@@ -228,18 +231,26 @@ Label {
 }
 
 .icon {
-    height: 44px;
+    width: 100%;
+    height: 52px;
+    margin-bottom: 4px;
+    align-items: center;
+    justify-content: center;
+    flex-shrink: 0;
 }
 
 .element-image {
-    width: 100%;
-    height: 100%;
+    width: 52px;
+    height: 52px;
 }
 
 .title {
+    width: 100%;
+    height: 16px;
     font-size: 10px;
     color: rgb(165,168,174);
     -unity-text-align: middle-center;
+    flex-shrink: 0;
 }
 
 /* SCROLL BAR */
@@ -272,4 +283,9 @@ Label {
 
     color: rgb(124,127,134);
     margin-left: 10px;
+}
+.card--selected {
+    border-width: 2px;
+    border-color: rgb(80, 200, 255);
+    background-color: rgba(80, 200, 255, 0.15);
 }

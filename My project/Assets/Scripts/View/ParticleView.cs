@@ -4,11 +4,47 @@ public class ParticleView : MonoBehaviour
 {
     [SerializeField] float minPixels = 4f;
     Particle model;
+    Renderer particleRenderer;
+    MaterialPropertyBlock imageProperties;
+
+    static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+    static readonly int MainTexId = Shader.PropertyToID("_MainTex");
 
     public string DisplayName => model?.DisplayName ?? "Particle";
     public Particle Model => model;
 
-    public void Bind(Particle particle) => model = particle;
+    void Awake() => particleRenderer = GetComponent<Renderer>();
+
+    public void Bind(Particle particle)
+    {
+        model = particle;
+        UpdateImage();
+    }
+
+    void UpdateImage()
+    {
+        if (!particleRenderer) particleRenderer = GetComponent<Renderer>();
+        if (!particleRenderer) return;
+
+        if (string.IsNullOrWhiteSpace(model?.MeshImagePath))
+        {
+            particleRenderer.SetPropertyBlock(null);
+            return;
+        }
+
+        Texture2D texture = Resources.Load<Texture2D>(model.MeshImagePath);
+        if (!texture)
+        {
+            Debug.LogWarning($"Không tìm thấy texture Resources/{model.MeshImagePath} cho particle '{model.Id}'.", this);
+            return;
+        }
+
+        imageProperties ??= new MaterialPropertyBlock();
+        particleRenderer.GetPropertyBlock(imageProperties);
+        imageProperties.SetTexture(BaseMapId, texture);
+        imageProperties.SetTexture(MainTexId, texture);
+        particleRenderer.SetPropertyBlock(imageProperties);
+    }
 
     public static bool ShowTrail = true;
 

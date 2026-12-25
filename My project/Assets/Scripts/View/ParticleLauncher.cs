@@ -8,13 +8,12 @@ public class ParticleLauncher : MonoBehaviour
     [SerializeField] SimulationChamber chamber;
     [SerializeField] ParticleDragDrop particles;
     [SerializeField] string particleId = "electron";
-    [SerializeField] float launchVelocity = 20f;    // Å/fs
     [SerializeField] float spawnDistance = 10f;     // Å
 
     void Update()
     {
         var mouse = Mouse.current;
-        if (mouse == null || !panel.LaunchMode || !mouse.leftButton.wasPressedThisFrame) return;
+        if (mouse == null || !panel.LaunchMode || particles.LaunchId == null || !mouse.leftButton.wasPressedThisFrame) return;
 
         Vector2 pointer = mouse.position.ReadValue();
         if (ParametersPanel.IsPointerOverUI(pointer) || CreativeBar.IsPointerOverUI(pointer)
@@ -25,6 +24,6 @@ public class ParticleLauncher : MonoBehaviour
         bounds.IntersectRay(ray, out float enter);
         Vector3 start = bounds.ClosestPoint(ray.GetPoint(Mathf.Max(enter, 0f) + spawnDistance));
 
-        particles.Spawn(particleId, start, ray.direction * launchVelocity);
+        particles.Spawn(particles.LaunchId, start, ray.direction * panel.LaunchVelocity);
     }
 }

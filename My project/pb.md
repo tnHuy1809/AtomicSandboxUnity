@@ -1,3 +1,7 @@
+---
+name: automica-unity
+description: Hướng dẫn và quy ước phát triển cho dự án Automica Unity.
+---
 # Atomic Sandbox Unity — Project Brief
 
 ## Mục tiêu
@@ -42,25 +46,25 @@ AtomicSandboxUnity/                         # Git repository
 
 ## Danh sách script và trách nhiệm
 
-| File (tính từ `My project/`) | Trách nhiệm hiện tại |
-|---|---|
-| `Assets/Scripts/Model/Particle.cs` | Giữ dữ liệu hạt, lực, vận tốc, vị trí và trail; cập nhật trạng thái mỗi bước mô phỏng. |
-| `Assets/Scripts/Model/ParticleCatalog.cs` | Đọc danh mục hạt từ `Resources/particles.json`, tìm định nghĩa theo ID. |
-| `Assets/Scripts/Core/UnitFormatter.cs` | Định dạng/chuyển đổi đơn vị chiều dài. |
-| `Assets/Scripts/View/ParticleSimulation.cs` | Tính tương tác Coulomb từng cặp, tích phân chuyển động và xử lý bật lại ở thành buồng. |
-| `Assets/Scripts/View/ParticleView.cs` | Đồng bộ model với GameObject, giữ kích thước nhìn thấy và vẽ trail. |
-| `Assets/Scripts/View/DragDrop/ParticleDragDrop.cs` | Kéo thẻ từ UI để tạo hạt; quản lý spawn, di chuyển, xóa và reset danh sách hạt; cung cấp nguồn điện tích cho field view. |
-| `Assets/Scripts/View/ParticleSelector.cs` | Hover/chọn hạt, double-click focus, kéo hạt trong buồng, Delete để xóa và vẽ nhãn/focus ring. |
-| `Assets/Scripts/View/ParticleLauncher.cs` | Phóng hạt theo tia camera khi `LaunchMode` đang bật. |
-| `Assets/Scripts/View/SimulationChamber.cs` | Kích thước buồng, scale, kiểm tra vùng buồng trên màn hình và vẽ khung 3D. |
-| `Assets/Scripts/View/ChamberCamera.cs` | Điều khiển camera tự do và focus/orbit hạt. |
-| `Assets/Scripts/View/ElectricFieldView.cs` | Trace đường sức Coulomb bắt đầu quanh từng điện tích. |
-| `Assets/Scripts/View/BoxFieldView.cs` | Lấy mẫu trường và điện thế trên lưới trong buồng, vẽ các đoạn đường sức bằng mesh. |
-| `Assets/Scripts/View/ParticleInspector.cs` | Hiện thông tin hạt đang được focus. |
-| `Assets/UI/CreativeBar.cs` | Dựng thanh danh sách hạt từ JSON, quản lý thẻ và tương tác UI. |
-| `Assets/UI/ParametersPanel.cs` | Điều khiển pause/reset, speed, nhiệt độ, scale buồng, launch mode, field view, box field và trail; hiển thị measurements/composition. |
-| `Assets/TutorialInfo/Scripts/Readme.cs` | Dữ liệu asset hướng dẫn mặc định của Unity. |
-| `Assets/TutorialInfo/Scripts/Editor/ReadmeEditor.cs` | Inspector editor cho asset Readme mặc định. |
+| File (tính từ `My project/`)                       | Trách nhiệm hiện tại                                                                                                                        |
+| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `Assets/Scripts/Model/Particle.cs`                   | Giữ dữ liệu hạt gồm `MeshImagePath`, lực, vận tốc, vị trí và trail; cập nhật trạng thái mỗi bước mô phỏng.                    |
+| `Assets/Scripts/Model/ParticleCatalog.cs`            | Đọc danh mục hạt từ `Resources/particles.json`, tìm định nghĩa theo ID.                                                              |
+| `Assets/Scripts/Core/UnitFormatter.cs`               | Định dạng/chuyển đổi đơn vị chiều dài.                                                                                               |
+| `Assets/Scripts/View/ParticleSimulation.cs`          | Tính tương tác Coulomb từng cặp, tích phân chuyển động và xử lý bật lại ở thành buồng.                                       |
+| `Assets/Scripts/View/ParticleView.cs`                | Đồng bộ model với GameObject, giữ kích thước nhìn thấy và vẽ trail.                                                                 |
+| `Assets/Scripts/View/DragDrop/ParticleDragDrop.cs`   | Kéo thẻ từ UI để tạo hạt; quản lý spawn, di chuyển, xóa và reset danh sách hạt; cung cấp nguồn điện tích cho field view.     |
+| `Assets/Scripts/View/ParticleSelector.cs`            | Hover/chọn hạt, double-click focus, kéo hạt trong buồng, Delete để xóa và vẽ nhãn/focus ring.                                        |
+| `Assets/Scripts/View/ParticleLauncher.cs`            | Phóng hạt theo tia camera khi `LaunchMode` đang bật, dùng vận tốc từ `ParametersPanel`.                                                   |
+| `Assets/Scripts/View/SimulationChamber.cs`           | Kích thước buồng, scale, kiểm tra vùng buồng trên màn hình và vẽ khung 3D.                                                          |
+| `Assets/Scripts/View/ChamberCamera.cs`               | Điều khiển camera tự do và focus/orbit hạt.                                                                                               |
+| `Assets/Scripts/View/ElectricFieldView.cs`           | Trace đường sức Coulomb bắt đầu quanh từng điện tích.                                                                                |
+| `Assets/Scripts/View/BoxFieldView.cs`                | Lấy mẫu trường và điện thế trên lưới trong buồng, vẽ các đoạn đường sức bằng mesh.                                         |
+| `Assets/Scripts/View/ParticleInspector.cs`           | Hiện thông tin hạt đang được focus.                                                                                                      |
+| `Assets/UI/CreativeBar.cs`                           | Dựng thanh danh sách hạt từ JSON, quản lý thẻ và tương tác UI.                                                                       |
+| `Assets/UI/ParametersPanel.cs`                       | Điều khiển pause/reset, speed, nhiệt độ, scale buồng, launch mode và vận tốc bằng ô nhập/slider, field view, box field, trail; hiển thị measurements/composition. |
+| `Assets/TutorialInfo/Scripts/Readme.cs`              | Dữ liệu asset hướng dẫn mặc định của Unity.                                                                                            |
+| `Assets/TutorialInfo/Scripts/Editor/ReadmeEditor.cs` | Inspector editor cho asset Readme mặc định.                                                                                                  |
 
 ## Luồng chính
 
@@ -88,6 +92,8 @@ ChamberCamera + SimulationChamber ──► góc nhìn và biên buồng
 - `ElectricFieldView` và `BoxFieldView` dựng hình điện trường/điện thế. Chúng không tự áp dụng lực `qE`; chuyển động nhận lực cặp từ `ParticleSimulation`.
 - Chạm thành buồng được xử lý bằng kẹp vị trí và đảo thành phần vận tốc, không mô phỏng lực va chạm theo thời gian.
 - `ParticleLauncher` đặt vận tốc khởi đầu cho hạt được phóng; lực sau đó do `ParticleSimulation` tính.
+- Trường `image` trong `particles.json` là đường dẫn avatar tương đối bên trong `Assets/Resources`, không gồm đuôi file; `avt/electron` trỏ đến `Assets/Resources/avt/electron.png` và chỉ dùng trên `CreativeBar`.
+- Trường `meshImage` là đường dẫn texture vật thể riêng; `Mesh/electron` trỏ đến `Assets/Resources/Mesh/electron.png`. `ParticleDragDrop` đưa giá trị này vào `Particle.MeshImagePath`, rồi `ParticleView` đặt texture lên renderer của mesh.
 - `Particle` là class dữ liệu thuần; `ParticleView` là component Unity hiển thị nó.
 - Các tham chiếu như prefab, UIDocument, camera, chamber, field views và panel cần được gán đúng trong scene Inspector.
 - Phần snapshot ở cuối được tạo từ 17 file C# đang có trong `Assets`. File C# riêng vẫn là nguồn cần chỉnh sửa; cập nhật lại snapshot sau khi đổi code.
@@ -97,7 +103,6 @@ ChamberCamera + SimulationChamber ──► góc nhìn và biên buồng
 Trong Unity Hub, mở `E:\ExtendProject\AtomicSandboxUnity\My project` — đây là thư mục chứa `Assets`, `Packages` và `ProjectSettings`.
 
 ## Snapshot toàn bộ mã C# hiện tại
-
 
 ### `Assets/Scripts/Core/UnitFormatter.cs`
 
@@ -123,7 +128,6 @@ namespace Automica.Core
         }
     }
 }
-
 ```
 
 ### `Assets/Scripts/Model/Particle.cs`
@@ -143,6 +147,8 @@ public class Particle
     public float Diameter { get; set; } = DefaultDiameter;
     public string Id { get; set; } = "particle";
     public string DisplayName { get; set; } = "Particle";
+    // Đường dẫn texture mesh trong Resources, ví dụ: "Mesh/electron".
+    public string MeshImagePath { get; set; }
 
     public Vector3 Position;   // Å
     public Vector3 Velocity;   // Å/fs  
@@ -172,7 +178,6 @@ public class Particle
         if (Trail.Count > TrailLength) Trail.RemoveAt(0);
     }
 }
-
 ```
 
 ### `Assets/Scripts/Model/ParticleCatalog.cs`
@@ -184,7 +189,7 @@ using UnityEngine;
 [Serializable]
 public class ParticleDef
 {
-    public string id, label, image, family;
+    public string id, label, image, meshImage, family;
     public float mass, charge, displayDiameter, chargeRadiusFm;
     public float spin, magneticMoment, lifetime;
     public int leptonNumber, baryonNumber;
@@ -306,7 +311,6 @@ public class BoxFieldView : MonoBehaviour
         return field;
     }
 }
-
 ```
 
 ### `Assets/Scripts/View/ChamberCamera.cs`
@@ -357,8 +361,7 @@ namespace Automica.View
 
             Vector2 pointer = mouse.position.ReadValue();
             bool overUI = IsOverUI(pointer);
-            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
-            if (!overUI && insideBox)
+            if (!overUI)
             {
                 if (orbiting)
                 {
@@ -412,8 +415,7 @@ namespace Automica.View
             }
 
             bool overUI = IsOverUI(pointer);
-            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
-            if (!orbiting && (overUI || ParametersPanel.Typing || !insideBox))
+            if (overUI || ParametersPanel.Typing)
                 return;
 
             if (orbiting)
@@ -423,9 +425,6 @@ namespace Automica.View
                 pitch = Mathf.Clamp(pitch - d.y * lookSpeed, -89f, 89f);
             }
 
-            // Khi đang kéo view, không xử lý zoom/di chuyển nếu con trỏ đã
-            // đi qua panel hoặc ra ngoài simulation box.
-            if (orbiting && (overUI || !insideBox)) return;
             var rot = Quaternion.Euler(pitch, yaw, 0f);
 
             float side = chamber.MaxSide;
@@ -462,8 +461,7 @@ namespace Automica.View
             if (mouse.rightButton.wasPressedThisFrame)
             {
                 bool overUI = IsOverUI(pointer);
-                bool insideBox = chamber.IsScreenPointInsideBox(pointer);
-                orbiting = !overUI && insideBox;
+                orbiting = !overUI;
                 if (orbiting) BlurUIFocus();
             }
 
@@ -484,7 +482,6 @@ namespace Automica.View
         }
     }
 }
-
 ```
 
 ### `Assets/Scripts/View/DragDrop/ParticleDragDrop.cs`
@@ -549,6 +546,11 @@ public class ParticleDragDrop : MonoBehaviour
     void OnDown(VisualElement source, PointerDownEvent e)
     {
         if (e.button != 0 || ghost) return;
+        if (parameters.LaunchMode)
+        {
+            ToggleLaunch(source);
+            return;       // đang Launch thì không kéo thả
+        }
         if (!prefab)
         {
             Debug.LogError("ParticleDragDrop chưa được gán ParticleView prefab.", this);
@@ -588,6 +590,7 @@ public class ParticleDragDrop : MonoBehaviour
                 particle.Mass = def.mass;
                 particle.Charge = def.charge;
                 particle.Diameter = def.displayDiameter;
+                particle.MeshImagePath = def.meshImage;
             }
 
             ghost.Bind(particle);
@@ -664,6 +667,7 @@ public class ParticleDragDrop : MonoBehaviour
         {
             Id = id, DisplayName = def.label,
             Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
+            MeshImagePath = def.meshImage,
             Position = position, Velocity = velocity
         };
         var view = Instantiate(prefab, position, Quaternion.identity);
@@ -672,8 +676,35 @@ public class ParticleDragDrop : MonoBehaviour
         views.Add(view);
         UpdateComposition();
     }
-}
 
+    // Launch all of particles
+    public string LaunchId { get; private set; }   // null = chưa chọn hạt nào
+    VisualElement launchSlot;
+
+    void ToggleLaunch(VisualElement slot)
+    {
+        bool same = launchSlot == slot;
+        ClearLaunchSelection();
+        if (same) return;
+
+        launchSlot = slot;
+        LaunchId = slot.name.Substring(0, slot.name.Length - "-slot".Length);
+        slot.AddToClassList("card--selected");
+    }
+
+    void ClearLaunchSelection()
+    {
+        launchSlot?.RemoveFromClassList("card--selected");
+        launchSlot = null;
+        LaunchId = null;
+    }
+
+    void Update()
+    {
+        if (parameters && !parameters.LaunchMode && LaunchId != null)
+            ClearLaunchSelection();
+    }
+}
 ```
 
 ### `Assets/Scripts/View/ElectricFieldView.cs`
@@ -886,7 +917,6 @@ public class ParticleInspector : MonoBehaviour
         return label;
     }
 }
-
 ```
 
 ### `Assets/Scripts/View/ParticleLauncher.cs`
@@ -902,13 +932,12 @@ public class ParticleLauncher : MonoBehaviour
     [SerializeField] SimulationChamber chamber;
     [SerializeField] ParticleDragDrop particles;
     [SerializeField] string particleId = "electron";
-    [SerializeField] float launchVelocity = 20f;    // Å/fs
     [SerializeField] float spawnDistance = 10f;     // Å
 
     void Update()
     {
         var mouse = Mouse.current;
-        if (mouse == null || !panel.LaunchMode || !mouse.leftButton.wasPressedThisFrame) return;
+        if (mouse == null || !panel.LaunchMode || particles.LaunchId == null || !mouse.leftButton.wasPressedThisFrame) return;
 
         Vector2 pointer = mouse.position.ReadValue();
         if (ParametersPanel.IsPointerOverUI(pointer) || CreativeBar.IsPointerOverUI(pointer)
@@ -919,7 +948,7 @@ public class ParticleLauncher : MonoBehaviour
         bounds.IntersectRay(ray, out float enter);
         Vector3 start = bounds.ClosestPoint(ray.GetPoint(Mathf.Max(enter, 0f) + spawnDistance));
 
-        particles.Spawn(particleId, start, ray.direction * launchVelocity);
+        particles.Spawn(particles.LaunchId, start, ray.direction * panel.LaunchVelocity);
     }
 }
 ```
@@ -1133,7 +1162,6 @@ public class ParticleSelector : MonoBehaviour
         focusRing.style.top = p.y - 18f;
     }
 }
-
 ```
 
 ### `Assets/Scripts/View/ParticleSimulation.cs`
@@ -1207,11 +1235,47 @@ public class ParticleView : MonoBehaviour
 {
     [SerializeField] float minPixels = 4f;
     Particle model;
+    Renderer particleRenderer;
+    MaterialPropertyBlock imageProperties;
+
+    static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
+    static readonly int MainTexId = Shader.PropertyToID("_MainTex");
 
     public string DisplayName => model?.DisplayName ?? "Particle";
     public Particle Model => model;
 
-    public void Bind(Particle particle) => model = particle;
+    void Awake() => particleRenderer = GetComponent<Renderer>();
+
+    public void Bind(Particle particle)
+    {
+        model = particle;
+        UpdateImage();
+    }
+
+    void UpdateImage()
+    {
+        if (!particleRenderer) particleRenderer = GetComponent<Renderer>();
+        if (!particleRenderer) return;
+
+        if (string.IsNullOrWhiteSpace(model?.MeshImagePath))
+        {
+            particleRenderer.SetPropertyBlock(null);
+            return;
+        }
+
+        Texture2D texture = Resources.Load<Texture2D>(model.MeshImagePath);
+        if (!texture)
+        {
+            Debug.LogWarning($"Không tìm thấy texture Resources/{model.MeshImagePath} cho particle '{model.Id}'.", this);
+            return;
+        }
+
+        imageProperties ??= new MaterialPropertyBlock();
+        particleRenderer.GetPropertyBlock(imageProperties);
+        imageProperties.SetTexture(BaseMapId, texture);
+        imageProperties.SetTexture(MainTexId, texture);
+        particleRenderer.SetPropertyBlock(imageProperties);
+    }
 
     public static bool ShowTrail = true;
 
@@ -1256,7 +1320,6 @@ public class ParticleView : MonoBehaviour
         for (int i = 0; i < model.Trail.Count; i++) trail.SetPosition(i, model.Trail[i]);
     }
 }
-
 ```
 
 ### `Assets/Scripts/View/SimulationChamber.cs`
@@ -1435,7 +1498,6 @@ namespace Automica.View
         }
     }
 }
-
 ```
 
 ### `Assets/TutorialInfo/Scripts/Editor/ReadmeEditor.cs`
@@ -1683,7 +1745,6 @@ public class ReadmeEditor : Editor
         return GUI.Button(position, label, LinkStyle);
     }
 }
-
 ```
 
 ### `Assets/TutorialInfo/Scripts/Readme.cs`
@@ -1705,7 +1766,6 @@ public class Readme : ScriptableObject
         public string heading, text, linkText, url;
     }
 }
-
 ```
 
 ### `Assets/UI/CreativeBar.cs`
@@ -1948,7 +2008,6 @@ public class CreativeBar : MonoBehaviour
     }
 
 }
-
 ```
 
 ### `Assets/UI/ParametersPanel.cs`
@@ -1991,8 +2050,12 @@ public class ParametersPanel : MonoBehaviour
 
     public float Temperature { get; private set; } = 300f;   // K
     public float Speed { get; private set; } = 1000f;        // fs/s
+    public float LaunchVelocity { get; private set; } = 20f; // Å/fs
     public int ChamberScale { get; private set; } = 1;
     public bool Running { get; private set; } = true;
+
+    private const float MinLaunchVelocity = 0f;
+    private const float MaxLaunchVelocity = 100f;
 
     public event System.Action<int> ChamberScaleChanged;
     public event System.Action ResetClicked;
@@ -2004,7 +2067,7 @@ public class ParametersPanel : MonoBehaviour
 
     private void OnEnable()
     {
-        
+        LaunchMode = false;
         var root = GetComponent<UIDocument>().rootVisualElement;
         root.Clear();
         root.styleSheets.Add(style);
@@ -2030,7 +2093,7 @@ public class ParametersPanel : MonoBehaviour
         panel.Add(scroll);
 
         var c = Section(scroll, "CONTROLS");
-        Control(c, "Temperature", "K", 0f, 500f, Temperature, v => Temperature = v);
+        
         Control(c, "Simulation speed", "as/s", 250f, 2500f, Speed, v => Speed = v);
         var row = Box(c, "row");
         Button pause = null;
@@ -2044,6 +2107,49 @@ public class ParametersPanel : MonoBehaviour
         Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
         status = Text(row, "● Running", "status");
 
+        var launchVelocityControl = Box(c, "launch-velocity-control");
+        var velocityRow = Box(launchVelocityControl, "row");
+        Text(velocityRow, "Launch velocity", "name");
+        var velocityField = new TextField { isDelayed = true };
+        velocityField.AddToClassList("field");
+        velocityRow.Add(velocityField);
+        Text(velocityRow, "Å/fs", "unit");
+        var velocitySlider = new Slider(MinLaunchVelocity, MaxLaunchVelocity)
+        {
+            focusable = false
+        };
+        launchVelocityControl.Add(velocitySlider);
+        var velocityLimits = Box(launchVelocityControl, "row");
+        Text(velocityLimits, "0", "limit");
+        Text(velocityLimits, "100 Å/fs", "limit");
+
+        void SetLaunchVelocity(float value)
+        {
+            LaunchVelocity = Mathf.Clamp(value, MinLaunchVelocity, MaxLaunchVelocity);
+            velocitySlider.SetValueWithoutNotify(LaunchVelocity);
+            velocityField.SetValueWithoutNotify(LaunchVelocity.ToString("0.##", CultureInfo.InvariantCulture));
+            velocityField.RemoveFromClassList("invalid");
+        }
+
+        velocitySlider.RegisterValueChangedCallback(e => SetLaunchVelocity(e.newValue));
+        velocityField.RegisterValueChangedCallback(e =>
+        {
+            bool valid = float.TryParse(e.newValue, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out float value)
+                && !float.IsNaN(value) && !float.IsInfinity(value)
+                && value >= MinLaunchVelocity && value <= MaxLaunchVelocity;
+            if (valid) SetLaunchVelocity(value);
+            else velocityField.AddToClassList("invalid");
+        });
+        velocityField.RegisterCallback<FocusInEvent>(_ => Typing = true);
+        velocityField.RegisterCallback<FocusOutEvent>(_ =>
+        {
+            Typing = false;
+            SetLaunchVelocity(LaunchVelocity);
+        });
+        SetLaunchVelocity(LaunchVelocity);
+        launchVelocityControl.SetEnabled(false);
+
         //Launch mode button
         Button launch = null;
         launch = Btn(c, "Launch: OFF", "btn", () =>
@@ -2051,6 +2157,7 @@ public class ParametersPanel : MonoBehaviour
             LaunchMode = !LaunchMode;
             launch.text = LaunchMode ? "Launch: ON" : "Launch: OFF";
             launch.EnableInClassList("active", LaunchMode);
+            launchVelocityControl.SetEnabled(LaunchMode);
         });
 
         //electric field
@@ -2260,5 +2367,4 @@ public class ParametersPanel : MonoBehaviour
 
 
 }
-
 ```

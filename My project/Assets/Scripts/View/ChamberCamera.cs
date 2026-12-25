@@ -43,8 +43,7 @@ namespace Automica.View
 
             Vector2 pointer = mouse.position.ReadValue();
             bool overUI = IsOverUI(pointer);
-            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
-            if (!overUI && insideBox)
+            if (!overUI)
             {
                 if (orbiting)
                 {
@@ -98,8 +97,7 @@ namespace Automica.View
             }
 
             bool overUI = IsOverUI(pointer);
-            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
-            if (!orbiting && (overUI || ParametersPanel.Typing || !insideBox))
+            if (overUI || ParametersPanel.Typing)
                 return;
 
             if (orbiting)
@@ -109,9 +107,6 @@ namespace Automica.View
                 pitch = Mathf.Clamp(pitch - d.y * lookSpeed, -89f, 89f);
             }
 
-            // Khi đang kéo view, không xử lý zoom/di chuyển nếu con trỏ đã
-            // đi qua panel hoặc ra ngoài simulation box.
-            if (orbiting && (overUI || !insideBox)) return;
             var rot = Quaternion.Euler(pitch, yaw, 0f);
 
             float side = chamber.MaxSide;
@@ -148,8 +143,7 @@ namespace Automica.View
             if (mouse.rightButton.wasPressedThisFrame)
             {
                 bool overUI = IsOverUI(pointer);
-                bool insideBox = chamber.IsScreenPointInsideBox(pointer);
-                orbiting = !overUI && insideBox;
+                orbiting = !overUI;
                 if (orbiting) BlurUIFocus();
             }
 

@@ -12,6 +12,8 @@ public class Particle
     public float Diameter { get; set; } = DefaultDiameter;
     public string Id { get; set; } = "particle";
     public string DisplayName { get; set; } = "Particle";
+    // Đường dẫn texture mesh trong Resources, ví dụ: "Mesh/electron".
+    public string MeshImagePath { get; set; }
 
     public Vector3 Position;   // Å
     public Vector3 Velocity;   // Å/fs  

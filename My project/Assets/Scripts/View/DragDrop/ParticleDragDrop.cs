@@ -57,6 +57,11 @@ public class ParticleDragDrop : MonoBehaviour
     void OnDown(VisualElement source, PointerDownEvent e)
     {
         if (e.button != 0 || ghost) return;
+        if (parameters.LaunchMode)
+        {
+            ToggleLaunch(source);
+            return;       // đang Launch thì không kéo thả
+        }
         if (!prefab)
         {
             Debug.LogError("ParticleDragDrop chưa được gán ParticleView prefab.", this);
@@ -96,6 +101,7 @@ public class ParticleDragDrop : MonoBehaviour
                 particle.Mass = def.mass;
                 particle.Charge = def.charge;
                 particle.Diameter = def.displayDiameter;
+                particle.MeshImagePath = def.meshImage;
             }
 
             ghost.Bind(particle);
@@ -172,6 +178,7 @@ public class ParticleDragDrop : MonoBehaviour
         {
             Id = id, DisplayName = def.label,
             Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
+            MeshImagePath = def.meshImage,
             Position = position, Velocity = velocity
         };
         var view = Instantiate(prefab, position, Quaternion.identity);
@@ -179,5 +186,33 @@ public class ParticleDragDrop : MonoBehaviour
         Particles.Add(particle);
         views.Add(view);
         UpdateComposition();
+    }
+
+    // Launch all of particles
+    public string LaunchId { get; private set; }   // null = chưa chọn hạt nào
+    VisualElement launchSlot;
+
+    void ToggleLaunch(VisualElement slot)
+    {
+        bool same = launchSlot == slot;
+        ClearLaunchSelection();
+        if (same) return;
+
+        launchSlot = slot;
+        LaunchId = slot.name.Substring(0, slot.name.Length - "-slot".Length);
+        slot.AddToClassList("card--selected");
+    }
+
+    void ClearLaunchSelection()
+    {
+        launchSlot?.RemoveFromClassList("card--selected");
+        launchSlot = null;
+        LaunchId = null;
+    }
+
+    void Update()
+    {
+        if (parameters && !parameters.LaunchMode && LaunchId != null)
+            ClearLaunchSelection();
     }
 }

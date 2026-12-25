@@ -35,8 +35,12 @@ public class ParametersPanel : MonoBehaviour
 
     public float Temperature { get; private set; } = 300f;   // K
     public float Speed { get; private set; } = 1000f;        // fs/s
+    public float LaunchVelocity { get; private set; } = 20f; // Å/fs
     public int ChamberScale { get; private set; } = 1;
     public bool Running { get; private set; } = true;
+
+    private const float MinLaunchVelocity = 0f;
+    private const float MaxLaunchVelocity = 100f;
 
     public event System.Action<int> ChamberScaleChanged;
     public event System.Action ResetClicked;
@@ -48,7 +52,7 @@ public class ParametersPanel : MonoBehaviour
 
     private void OnEnable()
     {
-        
+        LaunchMode = false;
         var root = GetComponent<UIDocument>().rootVisualElement;
         root.Clear();
         root.styleSheets.Add(style);
@@ -74,7 +78,7 @@ public class ParametersPanel : MonoBehaviour
         panel.Add(scroll);
 
         var c = Section(scroll, "CONTROLS");
-        Control(c, "Temperature", "K", 0f, 500f, Temperature, v => Temperature = v);
+        
         Control(c, "Simulation speed", "as/s", 250f, 2500f, Speed, v => Speed = v);
         var row = Box(c, "row");
         Button pause = null;
@@ -88,6 +92,49 @@ public class ParametersPanel : MonoBehaviour
         Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
         status = Text(row, "● Running", "status");
 
+        var launchVelocityControl = Box(c, "launch-velocity-control");
+        var velocityRow = Box(launchVelocityControl, "row");
+        Text(velocityRow, "Launch velocity", "name");
+        var velocityField = new TextField { isDelayed = true };
+        velocityField.AddToClassList("field");
+        velocityRow.Add(velocityField);
+        Text(velocityRow, "Å/fs", "unit");
+        var velocitySlider = new Slider(MinLaunchVelocity, MaxLaunchVelocity)
+        {
+            focusable = false
+        };
+        launchVelocityControl.Add(velocitySlider);
+        var velocityLimits = Box(launchVelocityControl, "row");
+        Text(velocityLimits, "0", "limit");
+        Text(velocityLimits, "100 Å/fs", "limit");
+
+        void SetLaunchVelocity(float value)
+        {
+            LaunchVelocity = Mathf.Clamp(value, MinLaunchVelocity, MaxLaunchVelocity);
+            velocitySlider.SetValueWithoutNotify(LaunchVelocity);
+            velocityField.SetValueWithoutNotify(LaunchVelocity.ToString("0.##", CultureInfo.InvariantCulture));
+            velocityField.RemoveFromClassList("invalid");
+        }
+
+        velocitySlider.RegisterValueChangedCallback(e => SetLaunchVelocity(e.newValue));
+        velocityField.RegisterValueChangedCallback(e =>
+        {
+            bool valid = float.TryParse(e.newValue, NumberStyles.Float,
+                CultureInfo.InvariantCulture, out float value)
+                && !float.IsNaN(value) && !float.IsInfinity(value)
+                && value >= MinLaunchVelocity && value <= MaxLaunchVelocity;
+            if (valid) SetLaunchVelocity(value);
+            else velocityField.AddToClassList("invalid");
+        });
+        velocityField.RegisterCallback<FocusInEvent>(_ => Typing = true);
+        velocityField.RegisterCallback<FocusOutEvent>(_ =>
+        {
+            Typing = false;
+            SetLaunchVelocity(LaunchVelocity);
+        });
+        SetLaunchVelocity(LaunchVelocity);
+        launchVelocityControl.SetEnabled(false);
+
         //Launch mode button
         Button launch = null;
         launch = Btn(c, "Launch: OFF", "btn", () =>
@@ -95,6 +142,7 @@ public class ParametersPanel : MonoBehaviour
             LaunchMode = !LaunchMode;
             launch.text = LaunchMode ? "Launch: ON" : "Launch: OFF";
             launch.EnableInClassList("active", LaunchMode);
+            launchVelocityControl.SetEnabled(LaunchMode);
         });
 
         //electric field
