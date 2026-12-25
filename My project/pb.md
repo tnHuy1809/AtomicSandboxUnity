@@ -1,0 +1,2248 @@
+# Atomic Sandbox Unity — Project Brief
+
+## Mục tiêu
+
+Ứng dụng Unity mô phỏng các hạt tích điện trong buồng 3D. Người dùng chọn hoặc kéo hạt vào buồng, mô phỏng lực Coulomb, xem đường sức điện trường, chỉnh camera, bật vệt chuyển động, kéo/chọn/xóa hạt và phóng hạt mới.
+
+## Cây thư mục
+
+```text
+AtomicSandboxUnity/                         # Git repository
+└── My project/                             # Unity project root
+    ├── pb.md                               # Project brief và snapshot toàn bộ C# scripts
+    ├── formular.md                         # Công thức vật lý dạng LaTeX
+    ├── Assets/
+    │   ├── Resources/
+    │   │   ├── particles.json              # Danh sách và thông số hạt
+    │   │   └── electron.png                # Icon electron
+    │   ├── Scenes/SampleScene.unity         # Scene chính/mẫu
+    │   ├── Scripts/
+    │   │   ├── Core/UnitFormatter.cs
+    │   │   ├── Model/
+    │   │   │   ├── Particle.cs
+    │   │   │   └── ParticleCatalog.cs
+    │   │   └── View/
+    │   │       ├── BoxFieldView.cs
+    │   │       ├── ChamberCamera.cs
+    │   │       ├── ElectricFieldView.cs
+    │   │       ├── ParticleInspector.cs
+    │   │       ├── ParticleLauncher.cs
+    │   │       ├── ParticleSelector.cs
+    │   │       ├── ParticleSimulation.cs
+    │   │       ├── ParticleView.cs
+    │   │       ├── SimulationChamber.cs
+    │   │       └── DragDrop/ParticleDragDrop.cs
+    │   ├── Settings/                        # URP và volume profiles
+    │   ├── TutorialInfo/Scripts/            # Readme.cs và Editor/ReadmeEditor.cs
+    │   ├── UI/                              # CreativeBar.cs, ParametersPanel.cs
+    │   └── UI Toolkit/PanelSettings.asset
+    ├── Packages/manifest.json
+    └── ProjectSettings/                     # Cấu hình Unity
+```
+
+## Danh sách script và trách nhiệm
+
+| File (tính từ `My project/`) | Trách nhiệm hiện tại |
+|---|---|
+| `Assets/Scripts/Model/Particle.cs` | Giữ dữ liệu hạt, lực, vận tốc, vị trí và trail; cập nhật trạng thái mỗi bước mô phỏng. |
+| `Assets/Scripts/Model/ParticleCatalog.cs` | Đọc danh mục hạt từ `Resources/particles.json`, tìm định nghĩa theo ID. |
+| `Assets/Scripts/Core/UnitFormatter.cs` | Định dạng/chuyển đổi đơn vị chiều dài. |
+| `Assets/Scripts/View/ParticleSimulation.cs` | Tính tương tác Coulomb từng cặp, tích phân chuyển động và xử lý bật lại ở thành buồng. |
+| `Assets/Scripts/View/ParticleView.cs` | Đồng bộ model với GameObject, giữ kích thước nhìn thấy và vẽ trail. |
+| `Assets/Scripts/View/DragDrop/ParticleDragDrop.cs` | Kéo thẻ từ UI để tạo hạt; quản lý spawn, di chuyển, xóa và reset danh sách hạt; cung cấp nguồn điện tích cho field view. |
+| `Assets/Scripts/View/ParticleSelector.cs` | Hover/chọn hạt, double-click focus, kéo hạt trong buồng, Delete để xóa và vẽ nhãn/focus ring. |
+| `Assets/Scripts/View/ParticleLauncher.cs` | Phóng hạt theo tia camera khi `LaunchMode` đang bật. |
+| `Assets/Scripts/View/SimulationChamber.cs` | Kích thước buồng, scale, kiểm tra vùng buồng trên màn hình và vẽ khung 3D. |
+| `Assets/Scripts/View/ChamberCamera.cs` | Điều khiển camera tự do và focus/orbit hạt. |
+| `Assets/Scripts/View/ElectricFieldView.cs` | Trace đường sức Coulomb bắt đầu quanh từng điện tích. |
+| `Assets/Scripts/View/BoxFieldView.cs` | Lấy mẫu trường và điện thế trên lưới trong buồng, vẽ các đoạn đường sức bằng mesh. |
+| `Assets/Scripts/View/ParticleInspector.cs` | Hiện thông tin hạt đang được focus. |
+| `Assets/UI/CreativeBar.cs` | Dựng thanh danh sách hạt từ JSON, quản lý thẻ và tương tác UI. |
+| `Assets/UI/ParametersPanel.cs` | Điều khiển pause/reset, speed, nhiệt độ, scale buồng, launch mode, field view, box field và trail; hiển thị measurements/composition. |
+| `Assets/TutorialInfo/Scripts/Readme.cs` | Dữ liệu asset hướng dẫn mặc định của Unity. |
+| `Assets/TutorialInfo/Scripts/Editor/ReadmeEditor.cs` | Inspector editor cho asset Readme mặc định. |
+
+## Luồng chính
+
+```text
+Resources/particles.json ──► ParticleCatalog ──► CreativeBar tạo các thẻ
+                                                   │ kéo thả
+                                                   ▼
+                                         ParticleDragDrop
+                                          ├─ Particle model
+                                          └─ ParticleView/GameObject
+                                                   │
+                    ┌──────────────────────────────┼───────────────────────────┐
+                    ▼                              ▼                           ▼
+         ParticleSimulation               ParticleSelector              Field views
+         Coulomb + chuyển động       chọn/kéo/xóa/focus         ElectricFieldView
+                                                                BoxFieldView
+
+ParametersPanel ──► pause/reset/speed/scale/launch/field/trail
+ChamberCamera + SimulationChamber ──► góc nhìn và biên buồng
+```
+
+## Hành vi và giới hạn được phản ánh trong code
+
+- Mô phỏng lực hiện có là Coulomb với softening; mỗi cặp hạt được tính một lần và áp lực đối nhau theo định luật III Newton.
+- `ElectricFieldView` và `BoxFieldView` dựng hình điện trường/điện thế. Chúng không tự áp dụng lực `qE`; chuyển động nhận lực cặp từ `ParticleSimulation`.
+- Chạm thành buồng được xử lý bằng kẹp vị trí và đảo thành phần vận tốc, không mô phỏng lực va chạm theo thời gian.
+- `ParticleLauncher` đặt vận tốc khởi đầu cho hạt được phóng; lực sau đó do `ParticleSimulation` tính.
+- `Particle` là class dữ liệu thuần; `ParticleView` là component Unity hiển thị nó.
+- Các tham chiếu như prefab, UIDocument, camera, chamber, field views và panel cần được gán đúng trong scene Inspector.
+- Phần snapshot ở cuối được tạo từ 17 file C# đang có trong `Assets`. File C# riêng vẫn là nguồn cần chỉnh sửa; cập nhật lại snapshot sau khi đổi code.
+
+## Mở project
+
+Trong Unity Hub, mở `E:\ExtendProject\AtomicSandboxUnity\My project` — đây là thư mục chứa `Assets`, `Packages` và `ProjectSettings`.
+
+## Snapshot toàn bộ mã C# hiện tại
+
+
+### `Assets/Scripts/Core/UnitFormatter.cs`
+
+```csharp
+using System;
+using System.Globalization;
+
+namespace Automica.Core
+{
+    /// Quy ước: 1 đơn vị trong lõi mô phỏng = 1 Å.
+    public static class UnitFormatter
+    {
+        public const double FmPerAngstrom = 1e5;
+
+        public static string Length(double angstrom)
+        {
+            double a = Math.Abs(angstrom);
+            var c = CultureInfo.InvariantCulture;
+            if (a == 0) return "0 Å";
+            if (a < 0.01) return (angstrom * FmPerAngstrom).ToString("0.##", c) + " fm";
+            if (a < 10) return angstrom.ToString("0.###", c) + " Å";
+            return (angstrom / 10).ToString("0.##", c) + " nm";
+        }
+    }
+}
+
+```n
+### `Assets/Scripts/Model/Particle.cs`
+
+```csharp
+using UnityEngine;
+using System.Collections.Generic;
+
+public class Particle
+{
+    public const float DefaultCharge = -1f;        // e
+    public const float DefaultMass = 0.00054858f;  // u
+    public const float DefaultDiameter = 0.1f;     // Å, kích thước quy ước
+
+    public float Charge { get; set; } = DefaultCharge;
+    public float Mass { get; set; } = DefaultMass;
+    public float Diameter { get; set; } = DefaultDiameter;
+    public string Id { get; set; } = "particle";
+    public string DisplayName { get; set; } = "Particle";
+
+    public Vector3 Position;   // Å
+    public Vector3 Velocity;   // Å/fs  
+    public Vector3 Force;      // u·Å/fs²
+    
+    public readonly List<Vector3> Trail = new();
+    const float TrailSpacing = 0.1f;   // Å giữa hai điểm
+    const int TrailLength = 500;       // số điểm tối đa
+
+    
+
+    public void AddForce(Vector3 f) => Force += f;
+
+    public void Step(float dt)   // dt tính bằng fs
+    {
+        Velocity += Force / Mass * dt;
+        Position += Velocity * dt;
+        Force = Vector3.zero;
+        Record();
+    }
+
+    void Record()
+    {
+        if (Trail.Count > 0 &&
+            (Position - Trail[^1]).sqrMagnitude < TrailSpacing * TrailSpacing) return;
+        Trail.Add(Position);
+        if (Trail.Count > TrailLength) Trail.RemoveAt(0);
+    }
+}
+
+```n
+### `Assets/Scripts/Model/ParticleCatalog.cs`
+
+```csharp
+using System;
+using UnityEngine;
+
+[Serializable]
+public class ParticleDef
+{
+    public string id, label, image, family;
+    public float mass, charge, displayDiameter, chargeRadiusFm;
+    public float spin, magneticMoment, lifetime;
+    public int leptonNumber, baryonNumber;
+}
+
+public static class ParticleCatalog
+{
+    [Serializable] class List { public ParticleDef[] particles; }
+    static ParticleDef[] all;
+
+    public static ParticleDef Find(string id)
+    {
+        all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("particles").text).particles;
+        return Array.Find(all, p => p.id == id);
+    }
+}
+```n
+### `Assets/Scripts/View/BoxFieldView.cs`
+
+```csharp
+using System.Collections.Generic;
+using Automica.View;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+/// Vẽ điện trường tổng hợp trên khắp buồng bằng các đoạn đường sức ngắn.
+[RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
+public class BoxFieldView : MonoBehaviour
+{
+    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] SimulationChamber chamber;
+    [SerializeField] Vector3Int resolution = new(12, 12, 12); // đặt Y = 1 để xem lát cắt
+    [SerializeField, Range(2, 20)] int segments = 8;
+    [SerializeField, Range(0.2f, 1f)] float lengthRatio = 0.7f; // so với khoảng cách ô
+
+    readonly List<Vector3> vertices = new();
+    readonly List<Color> colors = new();
+    readonly List<int> indices = new();
+    Mesh mesh;
+    MeshRenderer meshRenderer;
+
+    void Awake()
+    {
+        mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+        mesh.MarkDynamic();
+        GetComponent<MeshFilter>().sharedMesh = mesh;
+        meshRenderer = GetComponent<MeshRenderer>();
+        meshRenderer.material = new Material(Shader.Find("Sprites/Default"));
+        meshRenderer.enabled = false;
+    }
+
+    public void SetVisible(bool on) => meshRenderer.enabled = on;
+
+    void LateUpdate()
+    {
+        if (!meshRenderer.enabled) return;
+
+        vertices.Clear();
+        colors.Clear();
+        indices.Clear();
+
+        Vector3 size = chamber.Size;
+        Vector3 corner = chamber.transform.position - size * 0.5f;
+        var cell = new Vector3(size.x / resolution.x, size.y / resolution.y, size.z / resolution.z);
+        float spacing = Mathf.Min(cell.x, cell.z);
+        float step = spacing * lengthRatio / segments;
+
+        for (int x = 0; x < resolution.x; x++)
+            for (int y = 0; y < resolution.y; y++)
+                for (int z = 0; z < resolution.z; z++)
+                    Trace(corner + Vector3.Scale(cell, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f)), step);
+
+        mesh.Clear();
+        mesh.SetVertices(vertices);
+        mesh.SetColors(colors);
+        mesh.SetIndices(indices, MeshTopology.Lines, 0);
+    }
+
+    void Trace(Vector3 p, float step)
+    {
+        for (int i = 0; i < segments; i++)
+        {
+            Vector3 field = Field(p, out float potential);
+            float strength = field.magnitude;
+            if (strength < 1e-8f) return;
+
+            Vector3 next = p + field * (step / strength);
+            // thang log vì cường độ chênh nhau nhiều bậc
+            float alpha = Mathf.Lerp(0.08f, 1f, Mathf.InverseLerp(-4f, -0.5f, Mathf.Log10(strength)));
+            Color color = potential > 0f ? new Color(1f, 0.4f, 0.3f) : new Color(0.3f, 0.6f, 1f);
+
+            Add(p, color, alpha * (i + 0.3f) / segments);        // đậm dần theo chiều trường
+            Add(next, color, alpha * (i + 1.3f) / segments);
+            p = next;
+        }
+    }
+
+    void Add(Vector3 world, Color color, float alpha)
+    {
+        color.a = Mathf.Clamp01(alpha);
+        indices.Add(vertices.Count);
+        vertices.Add(transform.InverseTransformPoint(world));
+        colors.Add(color);
+    }
+
+    Vector3 Field(Vector3 p, out float potential)
+    {
+        Vector3 field = Vector3.zero;
+        potential = 0f;
+        foreach (var c in particles.Particles)
+        {
+            if (c.Charge == 0f) continue;
+            Vector3 r = p - c.Position;
+            float d = Mathf.Max(r.magnitude, 0.2f);
+            field += r * (c.Charge / (d * d * d));
+            potential += c.Charge / d;
+        }
+        return field;
+    }
+}
+
+```n
+### `Assets/Scripts/View/ChamberCamera.cs`
+
+```csharp
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+namespace Automica.View
+{
+    public class ChamberCamera : MonoBehaviour
+    {
+        [SerializeField] SimulationChamber chamber;
+        [SerializeField] float lookSpeed = 0.15f;
+        [SerializeField] float moveSpeed = 0.5f;        // phần cạnh khối mỗi giây
+        [SerializeField] float zoomStep = 0.08f;        // phần cạnh khối mỗi nấc cuộn
+        [SerializeField] float maxDistanceRatio = 3f;   // giới hạn xa tính từ tâm
+        [SerializeField] float focusDistance = 5f;      // Å, khoảng cách khi mới focus
+        [SerializeField] float focusSmoothTime = 0.25f; // giây
+
+        float yaw, pitch;
+        Vector3 offset, offsetVelocity;
+
+        public void FocusOn(Transform target)
+        {
+            Target = target;
+            distance = Vector3.Distance(transform.position, target.position);
+            offset = transform.position + transform.forward * distance - target.position;
+            wantedDistance = focusDistance;
+            offsetVelocity = Vector3.zero;
+            distanceVelocity = 0f;
+        }
+        float distance, wantedDistance, distanceVelocity;
+        bool orbiting;
+
+        /// Hạt đang được khóa làm tâm xoay, null = bay tự do.
+        public Transform Target { get; private set; }
+
+
+        public void Unfocus() => Target = null;
+
+        void Orbit(Mouse mouse, Keyboard keys)
+        {
+            bool leave = keys.escapeKey.isPressed || keys.wKey.isPressed || keys.aKey.isPressed
+                || keys.sKey.isPressed || keys.dKey.isPressed || keys.spaceKey.isPressed
+                || keys.xKey.isPressed || keys.eKey.isPressed || keys.qKey.isPressed;
+            if (leave) { Unfocus(); return; }
+
+            Vector2 pointer = mouse.position.ReadValue();
+            bool overUI = IsOverUI(pointer);
+            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
+            if (!overUI && insideBox)
+            {
+                if (orbiting)
+                {
+                    Vector2 d = mouse.delta.ReadValue();
+                    yaw += d.x * lookSpeed;
+                    pitch = Mathf.Clamp(pitch - d.y * lookSpeed, -89f, 89f);
+                }
+                if (!orbiting)
+                {
+                    float scroll = mouse.scroll.ReadValue().y;
+                    if (scroll != 0f)
+                        wantedDistance = Mathf.Clamp(
+                            wantedDistance * (scroll > 0f ? 0.85f : 1.18f), 0.5f, 50f);
+                }
+            }
+
+            offset = Vector3.SmoothDamp(offset, Vector3.zero, ref offsetVelocity, focusSmoothTime);
+            Vector3 pivot = Target.position + offset;
+            distance = Mathf.SmoothDamp(distance, wantedDistance, ref distanceVelocity, focusSmoothTime);
+            var rot = Quaternion.Euler(pitch, yaw, 0f);
+            transform.SetPositionAndRotation(pivot - rot * Vector3.forward * distance, rot);
+        }
+
+        void Start()
+        {
+            transform.position = chamber.transform.position
+                + new Vector3(0f, 0f, -chamber.MaxSide * 2f);
+            transform.rotation = Quaternion.identity;
+        }
+
+        void LateUpdate()
+        {
+            var mouse = Mouse.current;
+            var keys = Keyboard.current;
+            if (mouse == null || keys == null) return;
+
+            if (keys.enterKey.wasPressedThisFrame || keys.escapeKey.wasPressedThisFrame)
+                BlurUIFocus();
+
+            Vector2 pointer = mouse.position.ReadValue();
+            if ((mouse.leftButton.wasPressedThisFrame || mouse.rightButton.wasPressedThisFrame)
+            && !IsOverUI(pointer))
+            BlurUIFocus();
+            UpdateOrbitState(mouse, pointer);
+
+            // Đang khóa vào hạt (hạt bị xóa thì tự thoát)
+            if (Target != null)
+            {
+                Orbit(mouse, keys);
+                return;
+            }
+
+            bool overUI = IsOverUI(pointer);
+            bool insideBox = chamber.IsScreenPointInsideBox(pointer);
+            if (!orbiting && (overUI || ParametersPanel.Typing || !insideBox))
+                return;
+
+            if (orbiting)
+            {
+                Vector2 d = mouse.delta.ReadValue();
+                yaw += d.x * lookSpeed;
+                pitch = Mathf.Clamp(pitch - d.y * lookSpeed, -89f, 89f);
+            }
+
+            // Khi đang kéo view, không xử lý zoom/di chuyển nếu con trỏ đã
+            // đi qua panel hoặc ra ngoài simulation box.
+            if (orbiting && (overUI || !insideBox)) return;
+            var rot = Quaternion.Euler(pitch, yaw, 0f);
+
+            float side = chamber.MaxSide;
+            var input = new Vector3(
+                Axis(keys.dKey.isPressed, keys.aKey.isPressed),
+                0f,
+                Axis(keys.wKey.isPressed, keys.sKey.isPressed));
+            float boost = keys.leftShiftKey.isPressed ? 3f : 1f;
+            Vector3 move = rot * input.normalized * (side * moveSpeed * boost * Time.deltaTime);
+
+            // Space bay lên, X bay xuống theo trục đứng của thế giới (E/Q vẫn dùng được)
+            float vertical = Axis(keys.spaceKey.isPressed || keys.eKey.isPressed,
+                                  keys.xKey.isPressed || keys.qKey.isPressed);
+            move += Vector3.up * (vertical * side * moveSpeed * boost * Time.deltaTime);
+
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0)
+                move += rot * Vector3.forward * (Mathf.Sign(scroll) * side * zoomStep);
+
+            // Không cho đi quá xa khối
+            Vector3 center = chamber.transform.position;
+            Vector3 offset = transform.position + move - center;
+            offset = Vector3.ClampMagnitude(offset, side * maxDistanceRatio);
+            Vector3 position = center + offset;
+
+            transform.SetPositionAndRotation(position, rot);
+        }
+
+        static float Axis(bool positive, bool negative) =>
+            (positive ? 1f : 0f) - (negative ? 1f : 0f);
+
+        void UpdateOrbitState(Mouse mouse, Vector2 pointer)
+        {
+            if (mouse.rightButton.wasPressedThisFrame)
+            {
+                bool overUI = IsOverUI(pointer);
+                bool insideBox = chamber.IsScreenPointInsideBox(pointer);
+                orbiting = !overUI && insideBox;
+                if (orbiting) BlurUIFocus();
+            }
+
+            if (!mouse.rightButton.isPressed)
+                orbiting = false;
+        }
+
+        static bool IsOverUI(Vector2 screenPosition) =>
+            ParametersPanel.PointerOver
+            || CreativeBar.PointerOver || ParticleInspector.PointerOver
+            || ParametersPanel.IsPointerOverUI(screenPosition)
+            || CreativeBar.IsPointerOverUI(screenPosition);
+
+        static void BlurUIFocus()
+        {
+            ParametersPanel.BlurFocusedInput();
+            CreativeBar.BlurFocusedInput();
+        }
+    }
+}
+
+```n
+### `Assets/Scripts/View/DragDrop/ParticleDragDrop.cs`
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Automica.View;
+using UnityEngine;
+using UnityEngine.UIElements;
+using System.Linq;
+
+public class ParticleDragDrop : MonoBehaviour
+{
+    [SerializeField] UIDocument document;        // UIDocument của CreativeBar
+    [SerializeField] ParticleView prefab;
+    [SerializeField] SimulationChamber chamber;
+    [SerializeField] ParametersPanel parameters;
+    [SerializeField] ElectricFieldView fieldView;
+    public readonly List<Particle> Particles = new();
+    public IReadOnlyList<ParticleView> Views => views;
+
+    readonly List<ParticleView> views = new();
+    readonly List<VisualElement> slots = new();
+    VisualElement activeSlot;
+    ParticleView ghost;
+
+    void Start()   // chạy sau khi UI đã dựng trong OnEnable
+    {
+        if (!document || !parameters || !chamber)
+        {
+            Debug.LogError("ParticleDragDrop cần UIDocument, ParametersPanel và SimulationChamber.", this);
+            enabled = false;
+            return;
+        }
+
+        document.rootVisualElement.Query<VisualElement>().ForEach(element =>
+        {
+            if (string.IsNullOrEmpty(element.name)
+                || !element.name.EndsWith("-slot", StringComparison.Ordinal)) return;
+
+            slots.Add(element);
+            element.RegisterCallback<PointerDownEvent>(e => OnDown(element, e));
+            element.RegisterCallback<PointerMoveEvent>(OnMove);
+            element.RegisterCallback<PointerUpEvent>(OnUp);
+            element.RegisterCallback<PointerCaptureOutEvent>(_ => Cancel());
+        });
+        if (slots.Count == 0) { Debug.LogError("Không tìm thấy particle slot"); return; }
+
+        parameters.ResetClicked += Clear;
+        if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
+        fieldView.Source = () => Particles.Select(p => (p.Position, p.Charge));
+    }
+
+    void OnDestroy()
+    {
+        if (!parameters) return;
+        parameters.ResetClicked -= Clear;
+        if (chamber) parameters.ChamberScaleChanged -= chamber.SetScale;
+    }
+
+    void OnDown(VisualElement source, PointerDownEvent e)
+    {
+        if (e.button != 0 || ghost) return;
+        if (!prefab)
+        {
+            Debug.LogError("ParticleDragDrop chưa được gán ParticleView prefab.", this);
+            return;
+        }
+
+        activeSlot = source;
+        activeSlot.CapturePointer(e.pointerId);
+        ghost = Instantiate(prefab, WorldPoint(e.position), Quaternion.identity);
+    }
+
+    void OnMove(PointerMoveEvent e)
+    {
+        if (ghost) ghost.transform.position = WorldPoint(e.position);
+    }
+
+    void OnUp(PointerUpEvent e)
+    {
+        if (!ghost || activeSlot == null || e.button != 0) return;
+
+        if (activeSlot.panel.Pick(e.position) == null)   // không thả lên UI
+        {
+            string id = activeSlot.name.EndsWith("-slot", StringComparison.Ordinal)
+                ? activeSlot.name.Substring(0, activeSlot.name.Length - 5)
+                : "particle";
+            var title = activeSlot.Q<Label>(className: "title");
+            var particle = new Particle
+            {
+                Id = id,
+                DisplayName = title?.text ?? id,
+                Position = WorldPoint(e.position)
+            };
+
+            var def = ParticleCatalog.Find(id);
+            if (def != null)
+            {
+                particle.Mass = def.mass;
+                particle.Charge = def.charge;
+                particle.Diameter = def.displayDiameter;
+            }
+
+            ghost.Bind(particle);
+            Particles.Add(particle);
+            views.Add(ghost);
+            ghost = null;
+            parameters.SetComposition(0, 0, Particles.Count);
+        }
+        activeSlot.ReleasePointer(e.pointerId);
+        Cancel();
+    }
+
+    void Cancel()
+    {
+        if (ghost) Destroy(ghost.gameObject);
+        ghost = null;
+    }
+
+    void Clear()
+    {
+        foreach (var v in views) Destroy(v.gameObject);
+        views.Clear();
+        Particles.Clear();
+        parameters.SetComposition(0, 0, 0);
+    }
+
+    Vector3 WorldPoint(Vector2 p)
+    {
+        Camera cam = Camera.main;
+        Rect r = activeSlot.panel.visualTree.worldBound;
+        Ray ray = cam.ViewportPointToRay(new Vector3(p.x / r.width, 1f - p.y / r.height));
+
+        // mặt phẳng đi qua tâm hộp, song song màn hình
+        Vector3 center = chamber.transform.position;
+        float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward), 20f);
+        Vector3 pos = ray.GetPoint(depth / Vector3.Dot(ray.direction, cam.transform.forward));
+
+        Vector3 half = chamber.Size * 0.5f;
+        return Vector3.Max(center - half, Vector3.Min(center + half, pos));
+    }
+
+    public void Move(ParticleView view, Vector3 position)
+    {
+        Vector3 center = chamber.transform.position;
+        Vector3 half = chamber.Size * 0.5f;
+        position = Vector3.Max(center - half, Vector3.Min(center + half, position));
+        
+        view.Model.Trail.Clear();
+
+        view.Model.Position = position;
+        view.Model.Velocity = Vector3.zero;
+        view.transform.position = position;
+    }
+
+    public void Remove(ParticleView view)
+    {
+        if (!view || !views.Remove(view)) return;
+        Particles.Remove(view.Model);
+        Destroy(view.gameObject);
+        parameters.SetComposition(0, 0, Particles.Count);
+    }
+    void UpdateComposition()
+    {
+        int Count(string id) => Particles.FindAll(x => x.Id == id).Count;
+        parameters.SetComposition(Count("proton"), Count("neutron"), Count("electron"));
+    }
+    
+    public void Spawn(string id, Vector3 position, Vector3 velocity)
+    {
+        var def = ParticleCatalog.Find(id);
+        if (def == null) return;
+
+        var particle = new Particle
+        {
+            Id = id, DisplayName = def.label,
+            Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
+            Position = position, Velocity = velocity
+        };
+        var view = Instantiate(prefab, position, Quaternion.identity);
+        view.Bind(particle);
+        Particles.Add(particle);
+        views.Add(view);
+        UpdateComposition();
+    }
+}
+
+```n
+### `Assets/Scripts/View/ElectricFieldView.cs`
+
+```csharp
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+/// Vẽ đường sức điện trường (cổ điển, Coulomb) của các hạt mang điện.
+public class ElectricFieldView : MonoBehaviour
+{
+    // Gán từ bên ngoài: trả về vị trí (unit) và điện tích (e) của mọi hạt.
+    public Func<IEnumerable<(Vector3 pos, float charge)>> Source;
+    
+    [SerializeField] int linesPerCharge = 48;
+    [SerializeField] int maxSteps = 120;
+    [SerializeField] float maxRadius = 5f;       // đường sức dài tới đâu quanh hạt gốc
+    [SerializeField] float seedRadius = 0.1f;
+    [SerializeField] float width = 0.015f;
+
+    readonly List<(Vector3 pos, float charge)> charges = new();
+    readonly List<LineRenderer> pool = new();
+    readonly List<Vector3> points = new();
+    Material material;
+    bool visible;
+    int used;
+
+    void Awake() => material = new Material(Shader.Find("Sprites/Default"));
+
+    public void SetVisible(bool on)
+    {
+        visible = on;
+        if (!on) foreach (var line in pool) line.enabled = false;
+    }
+
+    void LateUpdate()
+    {
+        if (!visible || Source == null) return;
+
+        charges.Clear();
+        foreach (var c in Source())
+            if (c.charge != 0f) charges.Add(c);   // neutron không tạo điện trường
+
+        used = 0;
+        foreach (var c in charges)
+            for (int i = 0; i < linesPerCharge; i++)
+                Trace(c.pos, Mathf.Sign(c.charge), SpherePoint(i, linesPerCharge));
+
+        for (int i = used; i < pool.Count; i++) pool[i].enabled = false;
+    }
+
+    void Trace(Vector3 origin, float sign, Vector3 dir)
+    {
+        points.Clear();
+        Vector3 p = origin + dir * seedRadius;
+        points.Add(p);
+
+        for (int step = 0; step < maxSteps; step++)
+        {
+            Vector3 field = Vector3.zero;
+            float nearest = float.MaxValue;
+            bool hit = false;
+
+            foreach (var c in charges)
+            {
+                Vector3 r = p - c.pos;
+                float d = Mathf.Max(r.magnitude, 0.01f);
+                field += c.charge * r / (d * d * d);   // chỉ cần hướng nên bỏ hằng số k
+                nearest = Mathf.Min(nearest, d);
+                if (c.charge * sign < 0f && d < seedRadius) hit = true;
+            }
+
+            if (hit)
+            {
+                // Đường nối (+) với (-) đã được vẽ từ phía (+), bỏ bản trùng.
+                if (sign < 0f) return;
+                break;
+            }
+            if (field.sqrMagnitude < 1e-12f) break;
+
+            float length = Mathf.Clamp(nearest * 0.2f, 0.02f, 0.4f);
+            p += field.normalized * (sign * length);
+            points.Add(p);
+            if ((p - origin).sqrMagnitude > maxRadius * maxRadius) break;
+        }
+
+        Draw(sign);
+    }
+
+    void Draw(float sign)
+    {
+        if (used == pool.Count)
+        {
+            var go = new GameObject("FieldLine");
+            go.transform.SetParent(transform, false);
+            var created = go.AddComponent<LineRenderer>();
+            created.sharedMaterial = material;
+            created.useWorldSpace = true;
+            pool.Add(created);
+        }
+
+        var line = pool[used++];
+        var color = sign > 0 ? new Color(1f, 0.4f, 0.3f) : new Color(0.3f, 0.6f, 1f);
+        line.enabled = true;
+        line.startWidth = line.endWidth = width;
+        line.startColor = color;
+        line.endColor = new Color(color.r, color.g, color.b, 0.05f);
+        line.positionCount = points.Count;
+        for (int i = 0; i < points.Count; i++) line.SetPosition(i, points[i]);
+    }
+
+    // Rải đều n điểm trên mặt cầu (Fibonacci sphere).
+    static Vector3 SpherePoint(int i, int n)
+    {
+        float y = 1f - 2f * (i + 0.5f) / n;
+        float r = Mathf.Sqrt(1f - y * y);
+        float a = i * 2.39996323f;
+        return new Vector3(Mathf.Cos(a) * r, y, Mathf.Sin(a) * r);
+    }
+}
+```n
+### `Assets/Scripts/View/ParticleInspector.cs`
+
+```csharp
+using Automica.View;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+[DefaultExecutionOrder(200)]
+public class ParticleInspector : MonoBehaviour
+{
+    [SerializeField] UIDocument document;       // UIDocument của CreativeBar
+    [SerializeField] ChamberCamera chamberCamera;
+
+    public static bool PointerOver { get; private set; }
+
+    VisualElement panel;
+    Label title, mass, charge, diameter, position, speed;
+
+    void Start()
+    {
+        if (!document || !chamberCamera)
+        {
+            Debug.LogError("ParticleInspector cần UIDocument và ChamberCamera.", this);
+            enabled = false;
+            return;
+        }
+
+        panel = new VisualElement();
+        panel.style.position = Position.Absolute;
+        panel.style.left = panel.style.top = 10;
+        panel.style.width = 220;
+        panel.style.paddingLeft = panel.style.paddingRight = 10;
+        panel.style.paddingTop = panel.style.paddingBottom = 8;
+        panel.style.backgroundColor = new Color(0.04f, 0.05f, 0.06f, 0.92f);
+        panel.RegisterCallback<PointerEnterEvent>(_ => PointerOver = true);
+        panel.RegisterCallback<PointerLeaveEvent>(_ => PointerOver = false);
+        document.rootVisualElement.Add(panel);
+
+        title = AddText("", 14);
+        mass = AddText("", 11);
+        charge = AddText("", 11);
+        diameter = AddText("", 11);
+        position = AddText("", 11);
+        speed = AddText("", 11);
+        AddText("Chuột trái: xoay · Cuộn: zoom · Esc: thoát", 9);
+
+        var close = new Button(chamberCamera.Unfocus) { text = "Bỏ khóa" };
+        panel.Add(close);
+        Hide();
+    }
+
+    void LateUpdate()
+    {
+        if (panel == null || chamberCamera == null) return;
+
+        Transform target = chamberCamera.Target;
+        if (target == null || !target.TryGetComponent(out ParticleView view) || view.Model == null)
+        {
+            Hide();
+            return;
+        }
+
+        Particle particle = view.Model;
+        panel.style.display = DisplayStyle.Flex;
+        title.text = view.DisplayName;
+        mass.text = $"Khối lượng: {particle.Mass:0.########} u";
+        charge.text = $"Điện tích: {particle.Charge:0} e";
+        diameter.text = $"Đường kính quy ước: {particle.Diameter:0.0} Å";
+        position.text = $"Vị trí: ({particle.Position.x:0.0}, {particle.Position.y:0.0}, {particle.Position.z:0.0}) Å";
+        speed.text = $"Tốc độ: {particle.Velocity.magnitude:0.00} Å/fs";
+    }
+
+    void Hide()
+    {
+        if (panel == null) return;
+        panel.style.display = DisplayStyle.None;
+        PointerOver = false;
+    }
+
+    Label AddText(string text, int size)
+    {
+        var label = new Label(text);
+        label.style.color = Color.white;
+        label.style.fontSize = size;
+        label.style.whiteSpace = WhiteSpace.Normal;
+        panel.Add(label);
+        return label;
+    }
+}
+
+```n
+### `Assets/Scripts/View/ParticleLauncher.cs`
+
+```csharp
+using Automica.View;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+public class ParticleLauncher : MonoBehaviour
+{
+    [SerializeField] ParametersPanel panel;
+    [SerializeField] SimulationChamber chamber;
+    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] string particleId = "electron";
+    [SerializeField] float launchVelocity = 20f;    // Å/fs
+    [SerializeField] float spawnDistance = 10f;     // Å
+
+    void Update()
+    {
+        var mouse = Mouse.current;
+        if (mouse == null || !panel.LaunchMode || !mouse.leftButton.wasPressedThisFrame) return;
+
+        Vector2 pointer = mouse.position.ReadValue();
+        if (ParametersPanel.IsPointerOverUI(pointer) || CreativeBar.IsPointerOverUI(pointer)
+            || !chamber.IsScreenPointInsideBox(pointer)) return;
+
+        Ray ray = Camera.main.ScreenPointToRay(pointer);
+        var bounds = new Bounds(chamber.transform.position, chamber.Size);
+        bounds.IntersectRay(ray, out float enter);
+        Vector3 start = bounds.ClosestPoint(ray.GetPoint(Mathf.Max(enter, 0f) + spawnDistance));
+
+        particles.Spawn(particleId, start, ray.direction * launchVelocity);
+    }
+}
+```n
+### `Assets/Scripts/View/ParticleSelector.cs`
+
+```csharp
+using Automica.View;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.UIElements;
+
+[DefaultExecutionOrder(200)] // chạy sau camera để nhãn không bị trễ
+public class ParticleSelector : MonoBehaviour
+{
+    [SerializeField] UIDocument document;          // UIDocument của CreativeBar
+    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] ChamberCamera chamberCamera;
+    [SerializeField] float pickRadius = 14f;       // pixel
+    [SerializeField] float doubleClickTime = 0.3f; // giây
+
+    VisualElement root;
+    Label hoverLabel, selectedLabel;
+    VisualElement focusRing;
+    ParticleView selected, lastClicked;
+    float lastClickTime;
+    Vector2 pointerDownPosition;
+    bool pointerCanSelect;
+    
+    ParticleView pressed;
+    bool dragging;
+    Plane dragPlane;
+    Vector3 grabOffset;
+
+    [SerializeField] float clickDragThreshold = 6f;
+
+    void Start() // sau khi CreativeBar đã dựng UI
+    {
+        if (!document || !particles || !chamberCamera)
+        {
+            Debug.LogError("ParticleSelector cần UIDocument, ParticleDragDrop và ChamberCamera.", this);
+            enabled = false;
+            return;
+        }
+
+        root = document.rootVisualElement;
+        CreateFocusRing();
+        hoverLabel = CreateLabel();
+        selectedLabel = CreateLabel();
+    }
+
+    void LateUpdate()
+    {
+        if (root == null || particles == null || chamberCamera == null) return;
+
+        var mouse = Mouse.current;
+        Camera cam = Camera.main;
+        if (mouse == null || cam == null) return;
+
+        bool overUI = CreativeBar.PointerOver || ParametersPanel.PointerOver
+            || ParticleInspector.PointerOver;
+        ParticleView hovered = overUI ? null : Pick(cam, mouse.position.ReadValue());
+
+        Vector2 pointer = mouse.position.ReadValue();
+
+        if (mouse.leftButton.wasPressedThisFrame)
+        {
+            pointerDownPosition = pointer;
+            pointerCanSelect = !overUI;
+            pressed = overUI ? null : Pick(cam, pointer);
+            dragging = false;
+
+            if (pressed)
+            {
+                // mặt phẳng kéo đi qua hạt, song song màn hình
+                dragPlane = new Plane(-cam.transform.forward, pressed.transform.position);
+                Ray ray = cam.ScreenPointToRay(pointer);
+                if (dragPlane.Raycast(ray, out float d))
+                    grabOffset = pressed.transform.position - ray.GetPoint(d);
+            }
+        }
+
+        if (mouse.leftButton.isPressed && pressed && pressed.transform != chamberCamera.Target)
+        {
+            if (!dragging && Vector2.Distance(pointerDownPosition, pointer) > clickDragThreshold)
+            {
+                dragging = true;
+                selected = pressed;
+            }
+            if (dragging)
+            {
+                Ray ray = cam.ScreenPointToRay(pointer);
+                if (dragPlane.Raycast(ray, out float d))
+                    particles.Move(pressed, ray.GetPoint(d) + grabOffset);
+            }
+        }
+
+        if (mouse.leftButton.wasReleasedThisFrame)
+        {
+            bool isClick = !dragging
+                && Vector2.Distance(pointerDownPosition, pointer) <= clickDragThreshold;
+            if (pointerCanSelect && isClick && !overUI)
+                Click(Pick(cam, pointer));
+            pointerCanSelect = false;
+            pressed = null;
+            dragging = false;
+        }
+
+        var keys = Keyboard.current;
+        if (keys != null && keys.deleteKey.wasPressedThisFrame
+            && !ParametersPanel.Typing && selected)
+        {
+            particles.Remove(selected);
+            selected = lastClicked = pressed = null;
+        }
+
+        Place(selectedLabel, selected, cam);
+        Place(hoverLabel, hovered != selected ? hovered : null, cam);
+        PlaceFocusRing(chamberCamera.Target?.GetComponent<ParticleView>(), cam);
+    }
+
+    void Click(ParticleView view)
+    {
+        selected = view;
+        bool isDouble = view != null && view == lastClicked
+            && Time.unscaledTime - lastClickTime <= doubleClickTime;
+        if (isDouble) chamberCamera.FocusOn(view.transform);
+
+        lastClicked = isDouble ? null : view;
+        lastClickTime = Time.unscaledTime;
+    }
+
+    // Chọn hạt gần con trỏ nhất trên màn hình, không cần collider
+    ParticleView Pick(Camera cam, Vector2 pointer)
+    {
+        if (particles == null) return null;
+
+        ParticleView best = null;
+        float bestDistance = pickRadius;
+        foreach (var view in particles.Views)
+        {
+            Vector3 screen = cam.WorldToScreenPoint(view.transform.position);
+            if (screen.z <= 0f) continue;
+            float distance = Vector2.Distance(pointer, screen);
+            if (distance <= bestDistance) { best = view; bestDistance = distance; }
+        }
+        return best;
+    }
+
+    void Place(Label label, ParticleView view, Camera cam)
+    {
+        bool visible = view != null
+            && cam.WorldToViewportPoint(view.transform.position).z > 0f;
+        label.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+        if (!visible) return;
+
+        Vector2 p = RuntimePanelUtils.CameraTransformWorldToPanel(
+            root.panel, view.transform.position, cam);
+        p = root.WorldToLocal(p);
+        label.text = view.DisplayName;
+        label.style.left = p.x + 12f;
+        label.style.top = p.y - 9f;
+    }
+
+    Label CreateLabel()
+    {
+        var label = new Label { pickingMode = PickingMode.Ignore };
+        label.style.position = Position.Absolute;
+        label.style.color = Color.white;
+        label.style.fontSize = 11;
+        label.style.backgroundColor = new Color(0f, 0f, 0f, 0.7f);
+        label.style.paddingLeft = label.style.paddingRight = 5;
+        label.style.display = DisplayStyle.None;
+        root.Add(label);
+        return label;
+    }
+
+    void CreateFocusRing()
+    {
+        focusRing = new VisualElement { pickingMode = PickingMode.Ignore };
+        focusRing.style.position = Position.Absolute;
+        focusRing.style.width = 36f;
+        focusRing.style.height = 36f;
+        focusRing.style.borderTopWidth = 1f;
+        focusRing.style.borderRightWidth = 1f;
+        focusRing.style.borderBottomWidth = 1f;
+        focusRing.style.borderLeftWidth = 1f;
+        focusRing.style.borderTopColor = Color.white;
+        focusRing.style.borderRightColor = Color.white;
+        focusRing.style.borderBottomColor = Color.white;
+        focusRing.style.borderLeftColor = Color.white;
+        focusRing.style.borderTopLeftRadius = 18f;
+        focusRing.style.borderTopRightRadius = 18f;
+        focusRing.style.borderBottomRightRadius = 18f;
+        focusRing.style.borderBottomLeftRadius = 18f;
+        focusRing.style.display = DisplayStyle.None;
+        root.Add(focusRing);
+    }
+
+    void PlaceFocusRing(ParticleView view, Camera cam)
+    {
+        bool visible = view != null
+            && cam.WorldToViewportPoint(view.transform.position).z > 0f;
+        focusRing.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+        if (!visible) return;
+
+        Vector2 p = RuntimePanelUtils.CameraTransformWorldToPanel(
+            root.panel, view.transform.position, cam);
+        p = root.WorldToLocal(p);
+        focusRing.style.left = p.x - 18f;
+        focusRing.style.top = p.y - 18f;
+    }
+}
+
+```n
+### `Assets/Scripts/View/ParticleSimulation.cs`
+
+```csharp
+using Automica.View;
+using UnityEngine;
+
+public class ParticleSimulation : MonoBehaviour
+{
+    const float K = 0.138935f;      // hằng số Coulomb (u·Å³/fs²/e²)
+    const float Softening = 0.2f;   // Å, tránh lực vô hạn khi hai hạt chạm nhau
+    const float MaxStep = 0.0005f;  // fs
+
+    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] ParametersPanel panel;
+    [SerializeField] SimulationChamber chamber;
+
+    void Update()
+    {
+        if (!panel.Running) return;
+
+        // thanh tốc độ tính bằng as/s: 1000 as/s = 1 fs/s
+        float total = panel.Speed * 0.001f * Mathf.Min(Time.deltaTime, 1f / 30f);
+        int steps = Mathf.CeilToInt(total / MaxStep);
+        if (steps <= 0) return;
+        float dt = total / steps;
+
+        for (int i = 0; i < steps; i++) Step(dt);
+    }
+
+    void Step(float dt)
+    {
+        var list = particles.Particles;
+
+        for (int i = 0; i < list.Count; i++)
+            for (int j = i + 1; j < list.Count; j++)
+            {
+                Particle a = list[i], b = list[j];
+                Vector3 r = a.Position - b.Position;
+                float d2 = r.sqrMagnitude + Softening * Softening;
+                Vector3 f = K * a.Charge * b.Charge / (d2 * Mathf.Sqrt(d2)) * r;
+                a.AddForce(f);
+                b.AddForce(-f);   // định luật III Newton
+            }
+
+        Vector3 center = chamber.transform.position;
+        Vector3 half = chamber.Size * 0.5f;
+
+        foreach (var p in list)
+        {
+            p.Step(dt);
+            for (int k = 0; k < 3; k++)   // bật lại ở thành buồng
+            {
+                float x = p.Position[k] - center[k];
+                if (Mathf.Abs(x) <= half[k]) continue;
+                p.Position[k] = center[k] + Mathf.Sign(x) * half[k];
+                p.Velocity[k] = -Mathf.Sign(x) * Mathf.Abs(p.Velocity[k]);
+            }
+        }
+    }
+}
+```n
+### `Assets/Scripts/View/ParticleView.cs`
+
+```csharp
+using UnityEngine;
+
+public class ParticleView : MonoBehaviour
+{
+    [SerializeField] float minPixels = 4f;
+    Particle model;
+
+    public string DisplayName => model?.DisplayName ?? "Particle";
+    public Particle Model => model;
+
+    public void Bind(Particle particle) => model = particle;
+
+    public static bool ShowTrail = true;
+
+    void LateUpdate()
+    {
+        if (model != null) transform.position = model.Position;
+
+        var cam = Camera.main;
+        if (!cam) return;
+        float depth = Vector3.Dot(transform.position - cam.transform.position, cam.transform.forward);
+        if (depth <= 0f) return;
+
+        float unitsPerPixel = 2f * depth
+            * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / cam.pixelHeight;
+
+        if (model != null) DrawTrail(unitsPerPixel * 1.5f);
+        float diameter = model != null ? model.Diameter : Particle.DefaultDiameter;
+        transform.localScale = Vector3.one * Mathf.Max(diameter, unitsPerPixel * minPixels);
+    }
+    
+    LineRenderer trail;
+
+    void DrawTrail(float width)
+    {
+        if (!trail)
+        {
+            var go = new GameObject("Trail");
+            go.transform.SetParent(transform, false);
+            trail = go.AddComponent<LineRenderer>();
+            trail.useWorldSpace = true;
+            trail.material = new Material(Shader.Find("Sprites/Default"));
+            var color = model.Charge > 0 ? new Color(1f, 0.4f, 0.3f)
+                    : model.Charge < 0 ? new Color(0.3f, 0.8f, 1f) : Color.gray;
+            trail.startColor = new Color(color.r, color.g, color.b, 0f);  // đuôi
+            trail.endColor = color;                                       // đầu
+        }
+
+        trail.enabled = ShowTrail;
+
+        trail.widthMultiplier = width;
+        trail.positionCount = model.Trail.Count;
+        for (int i = 0; i < model.Trail.Count; i++) trail.SetPosition(i, model.Trail[i]);
+    }
+}
+
+```n
+### `Assets/Scripts/View/SimulationChamber.cs`
+
+```csharp
+using Automica.Core;
+using UnityEngine;
+using UnityEngine.Rendering;
+
+namespace Automica.View
+{
+    [DefaultExecutionOrder(100)] // chạy sau camera để không trễ một khung hình
+    public class SimulationChamber : MonoBehaviour
+    {
+        const int Points = 8; // Gradient của Unity chỉ nhận tối đa 8 khóa
+
+        [SerializeField] Vector3 baseSize = new Vector3(100f, 100f, 100f); // Å, mức 1x
+        [SerializeField, Range(1, 10)] int scale = 1;
+        [SerializeField] Material lineMaterial;   // shader Sprites/Default
+        [SerializeField] Camera view;
+
+        [Header("Độ dày")]
+        [SerializeField] float pixelWidth = 1.5f;
+        [SerializeField] float minWidthRatio = 0.00002f; // theo MaxSide
+        [SerializeField] float maxWidthRatio = 0.01f;
+
+        [Header("Mờ dần, khoảng cách theo MaxSide")]
+        [SerializeField] float fadeStart = 0.5f;
+        [SerializeField] float fadeEnd = 4f;
+        [SerializeField, Range(0f, 1f)] float farAlpha = 0.25f;
+
+        readonly LineRenderer[] edges = new LineRenderer[12];
+        readonly Keyframe[] widths = new Keyframe[Points];
+        readonly GradientAlphaKey[] alphas = new GradientAlphaKey[Points];
+        readonly GradientColorKey[] colors =
+            { new GradientColorKey(Color.white, 0f), new GradientColorKey(Color.white, 1f) };
+        readonly AnimationCurve curve = new AnimationCurve();
+        readonly Gradient gradient = new Gradient();
+        bool missingViewWarningShown;
+
+        public Vector3 Size => baseSize * scale;
+        public float MaxSide => Mathf.Max(Size.x, Size.y, Size.z);
+
+       public bool IsScreenPointInsideBox(Vector2 screenPoint)
+        {
+            Camera camera = view != null ? view : Camera.main;
+            if (camera == null) return false;
+
+            var bounds = new Bounds(transform.position, Size);
+            if (bounds.Contains(camera.transform.position)) return true;
+            return bounds.IntersectRay(camera.ScreenPointToRay(screenPoint));
+        }
+
+        public void SetScale(int value)
+        {
+            scale = value;
+            Debug.Log("Cạnh khối: " + UnitFormatter.Length(MaxSide));
+        }
+
+        void Awake()
+        {
+            EnsureRuntimeReferences();
+        }
+
+        void Start()
+        {
+            EnsureRuntimeReferences();
+            SetScale(scale);
+        }
+
+        bool EnsureRuntimeReferences()
+        {
+            if (view == null) view = Camera.main;
+            if (view == null)
+            {
+                if (!missingViewWarningShown)
+                {
+                    Debug.LogWarning("SimulationChamber cần một Camera để vẽ simulation box.", this);
+                    missingViewWarningShown = true;
+                }
+                return false;
+            }
+
+            bool allEdgesReady = true;
+            for (int i = 0; i < edges.Length; i++)
+            {
+                if (edges[i] == null)
+                {
+                    allEdgesReady = false;
+                    break;
+                }
+            }
+            if (allEdgesReady) return true;
+
+            for (int i = 0; i < 12; i++)
+            {
+                var go = transform.Find("Edge" + i);
+                if (go == null)
+                {
+                    var edgeObject = new GameObject("Edge" + i);
+                    edgeObject.transform.SetParent(transform, false);
+                    go = edgeObject.transform;
+                }
+
+                var line = go.GetComponent<LineRenderer>();
+                if (line == null) line = go.gameObject.AddComponent<LineRenderer>();
+                line.useWorldSpace = true;
+                line.positionCount = Points;
+                line.alignment = LineAlignment.View;
+                line.shadowCastingMode = ShadowCastingMode.Off;
+                line.receiveShadows = false;
+                line.sharedMaterial = lineMaterial;
+                edges[i] = line;
+            }
+            return true;
+        }
+
+        void LateUpdate()
+        {
+            if (!EnsureRuntimeReferences()) return;
+
+            Vector3 h = Size * 0.5f;
+            int e = 0;
+            for (int axis = 0; axis < 3; axis++)
+                for (int u = -1; u <= 1; u += 2)
+                    for (int v = -1; v <= 1; v += 2)
+                    {
+                        int j = (axis + 1) % 3, k = (axis + 2) % 3;
+                        Vector3 a = Vector3.zero;
+                        a[axis] = -h[axis];
+                        a[j] = u * h[j];
+                        a[k] = v * h[k];
+                        Vector3 b = a;
+                        b[axis] = h[axis];
+                        Draw(edges[e++], transform.position + a, transform.position + b);
+                    }
+        }
+
+        void Draw(LineRenderer line, Vector3 a, Vector3 b)
+        {
+            if (line == null || view == null) return;
+
+            Transform cam = view.transform;
+            float side = MaxSide;
+            // chiều cao thế giới ứng với 1 pixel, tại độ sâu bằng 1
+            float perPixel = 2f * Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad) / view.pixelHeight;
+
+            for (int i = 0; i < Points; i++)
+            {
+                float t = i / (Points - 1f);
+                Vector3 p = Vector3.Lerp(a, b, t);
+                line.SetPosition(i, p);
+
+                float depth = Mathf.Max(Vector3.Dot(p - cam.position, cam.forward), view.nearClipPlane);
+                float width = Mathf.Clamp(depth * perPixel * pixelWidth,
+                                          side * minWidthRatio, side * maxWidthRatio);
+                widths[i] = new Keyframe(t, width);
+
+                float dist = Vector3.Distance(cam.position, p) / side;
+                float fade = Mathf.InverseLerp(fadeStart, fadeEnd, dist);
+                alphas[i] = new GradientAlphaKey(Mathf.Lerp(1f, farAlpha, fade), t);
+            }
+
+            // tiếp tuyến tuyến tính giữa các khóa
+            for (int i = 0; i < Points - 1; i++)
+            {
+                float slope = (widths[i + 1].value - widths[i].value) * (Points - 1);
+                widths[i].outTangent = slope;
+                widths[i + 1].inTangent = slope;
+            }
+
+            curve.keys = widths;
+            line.widthCurve = curve;
+            gradient.SetKeys(colors, alphas);
+            line.colorGradient = gradient;
+        }
+    }
+}
+
+```n
+### `Assets/TutorialInfo/Scripts/Editor/ReadmeEditor.cs`
+
+```csharp
+using System.Collections;
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEditor;
+using System;
+using System.IO;
+using System.Reflection;
+
+[CustomEditor(typeof(Readme))]
+[InitializeOnLoad]
+public class ReadmeEditor : Editor
+{
+    static string s_ShowedReadmeSessionStateName = "ReadmeEditor.showedReadme";
+    
+    static string s_ReadmeSourceDirectory = "Assets/TutorialInfo";
+
+    const float k_Space = 16f;
+
+    static ReadmeEditor()
+    {
+        EditorApplication.delayCall += SelectReadmeAutomatically;
+    }
+
+    static void RemoveTutorial()
+    {
+        if (EditorUtility.DisplayDialog("Remove Readme Assets",
+            
+            $"All contents under {s_ReadmeSourceDirectory} will be removed, are you sure you want to proceed?",
+            "Proceed",
+            "Cancel"))
+        {
+            if (Directory.Exists(s_ReadmeSourceDirectory))
+            {
+                FileUtil.DeleteFileOrDirectory(s_ReadmeSourceDirectory);
+                FileUtil.DeleteFileOrDirectory(s_ReadmeSourceDirectory + ".meta");
+            }
+            else
+            {
+                Debug.Log($"Could not find the Readme folder at {s_ReadmeSourceDirectory}");
+            }
+
+            var readmeAsset = SelectReadme();
+            if (readmeAsset != null)
+            {
+                var path = AssetDatabase.GetAssetPath(readmeAsset);
+                FileUtil.DeleteFileOrDirectory(path + ".meta");
+                FileUtil.DeleteFileOrDirectory(path);
+            }
+
+            AssetDatabase.Refresh();
+        }
+    }
+
+    static void SelectReadmeAutomatically()
+    {
+        if (!SessionState.GetBool(s_ShowedReadmeSessionStateName, false))
+        {
+            var readme = SelectReadme();
+            SessionState.SetBool(s_ShowedReadmeSessionStateName, true);
+
+            if (readme && !readme.loadedLayout)
+            {
+                LoadLayout();
+                readme.loadedLayout = true;
+            }
+        }
+    }
+
+    static void LoadLayout()
+    {
+        var assembly = typeof(EditorApplication).Assembly;
+        var windowLayoutType = assembly.GetType("UnityEditor.WindowLayout", true);
+        var method = windowLayoutType.GetMethod("LoadWindowLayout", BindingFlags.Public | BindingFlags.Static);
+        method.Invoke(null, new object[] { Path.Combine(Application.dataPath, "TutorialInfo/Layout.wlt"), false });
+    }
+
+    static Readme SelectReadme()
+    {
+        var ids = AssetDatabase.FindAssets("Readme t:Readme");
+        if (ids.Length == 1)
+        {
+            var readmeObject = AssetDatabase.LoadMainAssetAtPath(AssetDatabase.GUIDToAssetPath(ids[0]));
+
+            Selection.objects = new UnityEngine.Object[] { readmeObject };
+
+            return (Readme)readmeObject;
+        }
+        else
+        {
+            Debug.Log("Couldn't find a readme");
+            return null;
+        }
+    }
+
+    protected override void OnHeaderGUI()
+    {
+        var readme = (Readme)target;
+        Init();
+
+        var iconWidth = Mathf.Min(EditorGUIUtility.currentViewWidth / 3f - 20f, 128f);
+
+        GUILayout.BeginHorizontal("In BigTitle");
+        {
+            if (readme.icon != null)
+            {
+                GUILayout.Space(k_Space);
+                GUILayout.Label(readme.icon, GUILayout.Width(iconWidth), GUILayout.Height(iconWidth));
+            }
+            GUILayout.Space(k_Space);
+            GUILayout.BeginVertical();
+            {
+
+                GUILayout.FlexibleSpace();
+                GUILayout.Label(readme.title, TitleStyle);
+                GUILayout.FlexibleSpace();
+            }
+            GUILayout.EndVertical();
+            GUILayout.FlexibleSpace();
+        }
+        GUILayout.EndHorizontal();
+    }
+
+    public override void OnInspectorGUI()
+    {
+        var readme = (Readme)target;
+        Init();
+
+        foreach (var section in readme.sections)
+        {
+            if (!string.IsNullOrEmpty(section.heading))
+            {
+                GUILayout.Label(section.heading, HeadingStyle);
+            }
+
+            if (!string.IsNullOrEmpty(section.text))
+            {
+                GUILayout.Label(section.text, BodyStyle);
+            }
+
+            if (!string.IsNullOrEmpty(section.linkText))
+            {
+                if (LinkLabel(new GUIContent(section.linkText)))
+                {
+                    Application.OpenURL(section.url);
+                }
+            }
+
+            GUILayout.Space(k_Space);
+        }
+
+        if (GUILayout.Button("Remove Readme Assets", ButtonStyle))
+        {
+            RemoveTutorial();
+        }
+    }
+
+    bool m_Initialized;
+
+    GUIStyle LinkStyle
+    {
+        get { return m_LinkStyle; }
+    }
+
+    [SerializeField]
+    GUIStyle m_LinkStyle;
+
+    GUIStyle TitleStyle
+    {
+        get { return m_TitleStyle; }
+    }
+
+    [SerializeField]
+    GUIStyle m_TitleStyle;
+
+    GUIStyle HeadingStyle
+    {
+        get { return m_HeadingStyle; }
+    }
+
+    [SerializeField]
+    GUIStyle m_HeadingStyle;
+
+    GUIStyle BodyStyle
+    {
+        get { return m_BodyStyle; }
+    }
+
+    [SerializeField]
+    GUIStyle m_BodyStyle;
+
+    GUIStyle ButtonStyle
+    {
+        get { return m_ButtonStyle; }
+    }
+
+    [SerializeField]
+    GUIStyle m_ButtonStyle;
+
+    void Init()
+    {
+        if (m_Initialized)
+            return;
+        m_BodyStyle = new GUIStyle(EditorStyles.label);
+        m_BodyStyle.wordWrap = true;
+        m_BodyStyle.fontSize = 14;
+        m_BodyStyle.richText = true;
+
+        m_TitleStyle = new GUIStyle(m_BodyStyle);
+        m_TitleStyle.fontSize = 26;
+
+        m_HeadingStyle = new GUIStyle(m_BodyStyle);
+        m_HeadingStyle.fontStyle = FontStyle.Bold;
+        m_HeadingStyle.fontSize = 18;
+
+        m_LinkStyle = new GUIStyle(m_BodyStyle);
+        m_LinkStyle.wordWrap = false;
+
+        // Match selection color which works nicely for both light and dark skins
+        m_LinkStyle.normal.textColor = new Color(0x00 / 255f, 0x78 / 255f, 0xDA / 255f, 1f);
+        m_LinkStyle.stretchWidth = false;
+
+        m_ButtonStyle = new GUIStyle(EditorStyles.miniButton);
+        m_ButtonStyle.fontStyle = FontStyle.Bold;
+
+        m_Initialized = true;
+    }
+
+    bool LinkLabel(GUIContent label, params GUILayoutOption[] options)
+    {
+        var position = GUILayoutUtility.GetRect(label, LinkStyle, options);
+
+        Handles.BeginGUI();
+        Handles.color = LinkStyle.normal.textColor;
+        Handles.DrawLine(new Vector3(position.xMin, position.yMax), new Vector3(position.xMax, position.yMax));
+        Handles.color = Color.white;
+        Handles.EndGUI();
+
+        EditorGUIUtility.AddCursorRect(position, MouseCursor.Link);
+
+        return GUI.Button(position, label, LinkStyle);
+    }
+}
+
+```n
+### `Assets/TutorialInfo/Scripts/Readme.cs`
+
+```csharp
+using System;
+using UnityEngine;
+
+public class Readme : ScriptableObject
+{
+    public Texture2D icon;
+    public string title;
+    public Section[] sections;
+    public bool loadedLayout;
+
+    [Serializable]
+    public class Section
+    {
+        public string heading, text, linkText, url;
+    }
+}
+
+```n
+### `Assets/UI/CreativeBar.cs`
+
+```csharp
+using System.Collections.Generic;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+[RequireComponent(typeof(UIDocument))]
+public class CreativeBar : MonoBehaviour
+{
+    [SerializeField] private StyleSheet style;
+
+    /// Camera / công cụ khác kiểm tra cờ này để bỏ qua chuột khi đang ở trên thanh.
+    public static bool PointerOver { get; private set; }
+    private static VisualElement rootElement;
+
+    public static bool IsPointerOverUI(Vector2 screenPosition)
+    {
+        if (rootElement?.panel == null) return PointerOver;
+        Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(rootElement.panel, screenPosition);
+        return rootElement.panel.Pick(panelPosition) != null;
+    }
+
+    public static void BlurFocusedInput()
+    {
+        rootElement?.focusController?.focusedElement?.Blur();
+    }
+
+    [System.Serializable]
+    private class ParticleInfo { public string id; public string label; public string image; }
+
+    [System.Serializable]
+    private class ParticleList { public ParticleInfo[] particles; }
+
+    // Placeholder UI only. Replace this entry with real element data later.
+    private static readonly (string name, string imageName)[] Elements =
+    {
+        ("Element 1", "element1"),
+    };
+
+    private const float MinHeight = 180f, DefaultHeight = 220f;
+    private const float ClosedHeight = 36f;
+    private float height = DefaultHeight;
+    private VisualElement bar;
+    private VisualElement tabRow, fill;
+    private ScrollView cards;
+    private Label count;
+    private readonly List<VisualElement> particleCards = new();
+
+    public float Height => bar != null && bar.ClassListContains("bar--closed")
+        ? ClosedHeight
+        : height;
+
+    private void OnEnable()
+    {
+        var root = GetComponent<UIDocument>().rootVisualElement;
+        root.Clear();
+        root.styleSheets.Add(style);
+        root.pickingMode = PickingMode.Ignore;
+        rootElement = root;
+
+        bar = Add(root, "bar");
+        bar.RegisterCallback<PointerEnterEvent>(_ => PointerOver = true);
+        bar.RegisterCallback<PointerLeaveEvent>(_ => PointerOver = false);
+
+        var grip = Add(bar, "grip");
+        Add(grip, "grip-line");
+        var header = Add(bar, "header");
+        tabRow = Add(header, "tabs");
+        Add(header, "spacer");
+        count = AddText(header, "", "count");
+        var mode = Add(header, "mode");
+        Add(mode, "dot");
+        AddText(mode, "SANDBOX MODE", "mode-text");
+
+        var close = new Button { text = "▼" };
+        close.AddToClassList("toggle");
+        header.Add(close);
+
+        var open = new Button { text = "▲  Element Bar" };
+        open.AddToClassList("open");
+        bar.Add(open);
+        close.clicked += () => bar.AddToClassList("bar--closed");
+        open.clicked += () => bar.RemoveFromClassList("bar--closed");
+
+        // Cao tối đa = 1/3 chiều cao màn hình
+        void Resize(float wanted)
+        {
+            float max = root.layout.height / 3f;
+            if (!(max > 0f)) return;
+            height = Mathf.Clamp(wanted, Mathf.Min(MinHeight, max), max);
+            bar.style.height = bar.ClassListContains("bar--closed")
+                ? ClosedHeight : height;
+        }
+        root.RegisterCallback<GeometryChangedEvent>(_ => Resize(height));
+        close.clicked += () => Resize(height);
+        open.clicked += () => Resize(height);
+
+        grip.RegisterCallback<PointerDownEvent>(e =>
+        {
+            grip.CapturePointer(e.pointerId);
+            e.StopPropagation();
+        });
+        grip.RegisterCallback<PointerMoveEvent>(e =>
+        {
+            if (grip.HasPointerCapture(e.pointerId))
+                Resize(root.layout.height - root.WorldToLocal(e.position).y);
+        });
+        grip.RegisterCallback<PointerUpEvent>(e => grip.ReleasePointer(e.pointerId));
+
+        var panel = Add(bar, "panel");
+        cards = new ScrollView(ScrollViewMode.Horizontal)
+        {
+            horizontalScrollerVisibility = ScrollerVisibility.Hidden,
+            verticalScrollerVisibility = ScrollerVisibility.Hidden
+        };
+        cards.AddToClassList("cards");
+        panel.Add(cards);
+
+        var footer = Add(panel, "footer");
+        var track = Add(footer, "track");
+        fill = Add(track, "fill");
+        AddText(footer, "↔ SCROLL", "hint");
+
+        cards.horizontalScroller.valueChanged += _ => UpdateFill();
+        cards.contentContainer.RegisterCallback<GeometryChangedEvent>(_ => UpdateFill());
+        cards.RegisterCallback<WheelEvent>(e =>
+        {
+            cards.scrollOffset += new Vector2(e.delta.y * 40f, 0f);
+            e.StopPropagation();
+        });
+
+        LoadParticles();
+
+        foreach (var tab in new[] { "Particles", "Atom", "Molecule", "Saved" })
+        {
+            var button = new Button { text = tab, name = tab };
+            button.AddToClassList("tab");
+            button.clicked += () => Show(tab);
+            tabRow.Add(button);
+        }
+        Show("Particles");
+    }
+
+    private void OnDisable()
+    {
+        PointerOver = false;
+        rootElement = null;
+    }
+
+    private void LoadParticles()
+    {
+        particleCards.Clear();
+
+        // Assets/Resources/particles.json (không ghi đuôi khi Load)
+        var file = Resources.Load<TextAsset>("particles");
+        if (file == null) { Debug.LogError("Thiếu Resources/particles.json"); return; }
+
+        var data = JsonUtility.FromJson<ParticleList>(file.text);
+        if (data?.particles == null) { Debug.LogError("particles.json thiếu mảng particles"); return; }
+
+        foreach (var p in data.particles)
+            particleCards.Add(CreateCard(new VisualElement { name = p.id + "-slot" }, p.label, p.image));
+    }
+
+    private void Show(string tab)
+    {
+        foreach (var t in tabRow.Children())
+            t.EnableInClassList("tab--active", t.name == tab);
+
+        cards.Clear();
+        cards.scrollOffset = Vector2.zero;
+
+        if (tab == "Particles")
+        {
+            // Dùng lại card cũ để giữ sự kiện kéo thả
+            foreach (var card in particleCards) cards.Add(card);
+            count.text = particleCards.Count == 0
+                ? "EMPTY"
+                : $"{particleCards.Count:00} PARTICLES";
+        }
+        else if (tab == "Atom")
+        {
+            foreach (var element in Elements)
+                cards.Add(CreateCard(new Button(), element.name, element.imageName));
+            count.text = Elements.Length == 0
+                ? "EMPTY"
+                : $"{Elements.Length:00} ELEMENTS";
+        }
+        else count.text = "EMPTY";
+    }
+
+    private static VisualElement CreateCard(VisualElement card, string title, string imageName)
+    {
+        card.AddToClassList("card");
+
+        var icon = Add(card, "icon");
+        // Ảnh đặt trong Assets/Resources, không ghi đuôi file
+        var texture = Resources.Load<Texture2D>(imageName);
+        if (texture != null)
+        {
+            var image = new Image { image = texture, scaleMode = ScaleMode.ScaleToFit };
+            image.AddToClassList("element-image");
+            icon.Add(image);
+        }
+
+        AddText(card, title, "title");
+        return card;
+    }
+
+    private void UpdateFill()
+    {
+        float view = cards.contentViewport.layout.width;
+        float content = cards.contentContainer.layout.width;
+        if (!(view > 0f) || !(content > 0f)) return;
+
+        float size = Mathf.Clamp01(view / content);
+        float max = Mathf.Max(0f, content - view);
+        float pos = max > 0f ? Mathf.Clamp01(cards.scrollOffset.x / max) : 0f;
+        fill.style.width = Length.Percent(size * 100f);
+        fill.style.left = Length.Percent(pos * (1f - size) * 100f);
+    }
+
+    private static VisualElement Add(VisualElement parent, string cls)
+    {
+        var e = new VisualElement();
+        e.AddToClassList(cls);
+        parent.Add(e);
+        return e;
+    }
+
+    private static Label AddText(VisualElement parent, string text, string cls)
+    {
+        var l = new Label(text);
+        l.AddToClassList(cls);
+        parent.Add(l);
+        return l;
+    }
+
+}
+
+```n
+### `Assets/UI/ParametersPanel.cs`
+
+```csharp
+using System.Globalization;
+using UnityEngine;
+using UnityEngine.UIElements;
+
+[RequireComponent(typeof(UIDocument))]
+public class ParametersPanel : MonoBehaviour
+{
+    [SerializeField] private StyleSheet style;
+    [SerializeField] private CreativeBar creativeBar;
+    [SerializeField] private float baseSide = 100f; // Å, cạnh hộp 1x
+
+    [SerializeField] ElectricFieldView fieldView;
+
+    [SerializeField] private BoxFieldView boxField;
+
+
+    public static bool PointerOver { get; private set; }
+    public static bool Typing { get; private set; }
+
+    private static VisualElement rootElement;
+
+    public static bool IsPointerOverUI(Vector2 screenPosition)
+    {
+        if (rootElement?.panel == null) return PointerOver;
+        screenPosition.y = Screen.height - screenPosition.y;
+        Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(rootElement.panel, screenPosition);
+        return rootElement.panel.Pick(panelPosition) != null;
+    }
+
+    public static void BlurFocusedInput()
+    {
+        rootElement?.focusController?.focusedElement?.Blur();
+        Typing = false;
+    }
+
+    public float Temperature { get; private set; } = 300f;   // K
+    public float Speed { get; private set; } = 1000f;        // fs/s
+    public int ChamberScale { get; private set; } = 1;
+    public bool Running { get; private set; } = true;
+
+    public event System.Action<int> ChamberScaleChanged;
+    public event System.Action ResetClicked;
+
+    private VisualElement panel;
+    private Label status, measuredT, pressure, ideal, volume, time, total, protons, neutrons, electrons, charge, state;
+    private double elapsedPs;
+    private int particleCount;
+
+    private void OnEnable()
+    {
+        
+        var root = GetComponent<UIDocument>().rootVisualElement;
+        root.Clear();
+        root.styleSheets.Add(style);
+        root.pickingMode = PickingMode.Ignore;
+        rootElement = root;
+        
+        root.RegisterCallback<NavigationMoveEvent>(e =>
+        {
+            e.StopPropagation();
+            root.focusController.IgnoreEvent(e);
+        }, TrickleDown.TrickleDown);
+        panel = Box(root, "side");
+        panel.RegisterCallback<PointerEnterEvent>(_ => PointerOver = true);
+        panel.RegisterCallback<PointerLeaveEvent>(_ => PointerOver = false);
+
+        var header = Box(panel, "head");
+        Text(header, "Parameters", "h1");
+        Btn(header, ">|", "square", () => panel.AddToClassList("side--closed"));
+        Btn(panel, "<", "tab", () => panel.RemoveFromClassList("side--closed"));
+
+        var scroll = new ScrollView();
+        scroll.AddToClassList("body");
+        panel.Add(scroll);
+
+        var c = Section(scroll, "CONTROLS");
+        Control(c, "Temperature", "K", 0f, 500f, Temperature, v => Temperature = v);
+        Control(c, "Simulation speed", "as/s", 250f, 2500f, Speed, v => Speed = v);
+        var row = Box(c, "row");
+        Button pause = null;
+        pause = Btn(row, "Pause", "btn", () =>
+        {
+            Running = !Running;
+            pause.text = Running ? "Pause" : "Play";
+            status.text = Running ? "● Running" : "● Paused";
+            status.EnableInClassList("paused", !Running);
+        });
+        Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
+        status = Text(row, "● Running", "status");
+
+        //Launch mode button
+        Button launch = null;
+        launch = Btn(c, "Launch: OFF", "btn", () =>
+        {
+            LaunchMode = !LaunchMode;
+            launch.text = LaunchMode ? "Launch: ON" : "Launch: OFF";
+            launch.EnableInClassList("active", LaunchMode);
+        });
+
+        //electric field
+        bool fieldOn = false;
+        Button fieldButton = null;
+        fieldButton = Btn(c, "Electric field: OFF", "btn", () =>
+        {
+            if (!fieldView)
+            {
+                Debug.LogWarning("ParametersPanel chưa được gán ElectricFieldView.", this);
+                return;
+            }
+            fieldOn = !fieldOn;
+            fieldView.SetVisible(fieldOn);
+            fieldButton.text = fieldOn ? "Electric field: ON" : "Electric field: OFF";
+            fieldButton.EnableInClassList("active", fieldOn);
+        });
+
+        //electric field all of box
+        bool boxOn = false;
+        Button boxButton = null;
+        boxButton = Btn(c, "Box field: OFF", "btn", () =>
+        {
+            if (!boxField) return;
+            boxOn = !boxOn;
+            boxField.SetVisible(boxOn);
+            boxButton.text = boxOn ? "Box field: ON" : "Box field: OFF";
+            boxButton.EnableInClassList("active", boxOn);
+        });
+
+        // Trail button
+        Button trailButton = null;
+        trailButton = Btn(c, "Trail: ON", "btn", () =>
+        {
+            ParticleView.ShowTrail = !ParticleView.ShowTrail;
+            trailButton.text = ParticleView.ShowTrail ? "Trail: ON" : "Trail: OFF";
+        });
+
+        var size = Box(Section(scroll, "CHAMBER SIZE"), "segments");
+        foreach (var s in new[] { 1, 5, 10 })
+        {
+            Button b = null;
+            b = Btn(size, s + "x", "segment", () =>
+            {
+                ChamberScale = s;
+                foreach (var other in size.Children()) other.EnableInClassList("active", other == b);
+                UpdateDerived();
+                ChamberScaleChanged?.Invoke(s);
+            });
+            b.EnableInClassList("active", s == ChamberScale);
+        }
+
+        var m = Section(scroll, "MEASUREMENTS");
+        measuredT = Line(m, "Measured temperature");
+        pressure = Line(m, "Pressure");
+        ideal = Line(m, "Ideal gas reference");
+        volume = Line(m, "Volume");
+        time = Line(m, "Elapsed time");
+
+        var k = Section(scroll, "COMPOSITION");
+        total = Line(k, "Total particles N");
+        protons = Line(k, "Protons");
+        neutrons = Line(k, "Neutrons");
+        electrons = Line(k, "Electrons");
+        charge = Line(k, "Net charge Q");
+        state = Text(k, "", "state");
+
+        SetMeasurements(null, null);
+        SetComposition(0, 0, 0);
+    }
+
+    private void OnDisable()
+    {
+        PointerOver = Typing = false;
+        rootElement = null;
+    }
+
+    private void Update()
+    {
+        if (creativeBar != null) panel.style.bottom = creativeBar.Height;
+        if (Running) elapsedPs += Speed * Time.deltaTime / 1e6;
+        time.text = $"{elapsedPs * 1000:0.00} fs";
+    }
+
+    /// Phần mô phỏng gọi hàm này. null = chưa đo được.
+    public void SetMeasurements(float? kelvin, float? megaPascal)
+    {
+        measuredT.text = kelvin.HasValue ? $"{kelvin:0.0} K" : "—";
+        pressure.text = megaPascal.HasValue ? $"{megaPascal:0.00} MPa" : "—";
+    }
+
+    public void SetComposition(int p, int n, int e)
+    {
+        particleCount = p + n + e;
+        total.text = particleCount.ToString();
+        protons.text = p.ToString();
+        neutrons.text = n.ToString();
+        electrons.text = e.ToString();
+        int q = p - e;
+        charge.text = q > 0 ? $"+{q} e" : $"{q} e";
+        state.text = q > 0 ? "Positive" : q < 0 ? "Negative" : "Neutral";
+        state.EnableInClassList("positive", q > 0);
+        state.EnableInClassList("negative", q < 0);
+        UpdateDerived();
+    }
+
+    private void UpdateDerived()
+    {
+        double side = baseSide * ChamberScale;
+        double v = side * side * side; // Å³
+        volume.text = v.ToString("N0", CultureInfo.InvariantCulture) + " Å³";
+        double mpa = particleCount * 1.380649e-23 * Temperature / (v * 1e-30) / 1e6;
+        ideal.text = $"{mpa:0.###} MPa";
+    }
+
+    private void Control(VisualElement parent, string name, string unit,
+                         float min, float max, float start, System.Action<float> apply)
+    {
+        var row = Box(parent, "row");
+        Text(row, name, "name");
+        var field = new TextField { isDelayed = true };
+        field.AddToClassList("field");
+        row.Add(field);
+        Text(row, unit, "unit");
+        var slider = new Slider(min, max) { focusable = false };
+        parent.Add(slider);
+        var limits = Box(parent, "row");
+        Text(limits, $"{min:0}", "limit");
+        Text(limits, $"{max:0} {unit}", "limit");
+
+        float validValue = Mathf.Clamp(Mathf.Round(start), min, max);
+
+        void RestoreValidValue()
+        {
+            field.SetValueWithoutNotify(validValue.ToString("0", CultureInfo.InvariantCulture));
+            field.RemoveFromClassList("invalid");
+        }
+
+        void Set(float v)
+        {
+            v = Mathf.Clamp(Mathf.Round(v), min, max);
+            validValue = v;
+            apply(v);
+            slider.SetValueWithoutNotify(validValue);
+            field.SetValueWithoutNotify(validValue.ToString("0", CultureInfo.InvariantCulture));
+            field.RemoveFromClassList("invalid");
+            if (volume != null) UpdateDerived();
+        }
+        slider.RegisterValueChangedCallback(e => Set(e.newValue));
+        field.RegisterValueChangedCallback(e =>
+        {
+            if (int.TryParse(e.newValue, NumberStyles.Integer, CultureInfo.InvariantCulture, out var v)
+                && v >= min && v <= max)
+                Set(v);
+            else
+                RestoreValidValue();
+        });
+        field.RegisterCallback<FocusInEvent>(_ => Typing = true);
+        field.RegisterCallback<FocusOutEvent>(_ =>
+        {
+            Typing = false;
+            RestoreValidValue();
+        });
+        Set(start);
+    }
+
+    private static VisualElement Section(VisualElement parent, string title)
+    {
+        var s = Box(parent, "section");
+        Text(s, title, "h2");
+        return s;
+    }
+
+    private static Label Line(VisualElement parent, string name)
+    {
+        var row = Box(parent, "row");
+        Text(row, name, "name");
+        return Text(row, "", "value");
+    }
+
+    private static VisualElement Box(VisualElement parent, string cls)
+    {
+        var e = new VisualElement();
+        e.AddToClassList(cls);
+        parent.Add(e);
+        return e;
+    }
+
+    private static Label Text(VisualElement parent, string text, string cls)
+    {
+        var l = new Label(text);
+        l.AddToClassList(cls);
+        parent.Add(l);
+        return l;
+    }
+
+    private static Button Btn(VisualElement parent, string text, string cls, System.Action click)
+    {
+        var b = new Button(click) { text = text };
+        b.AddToClassList(cls);
+        b.focusable = false;
+        parent.Add(b);
+        return b;
+    }
+
+    public bool LaunchMode {get; private set;}
+
+
+}
+
+```n
