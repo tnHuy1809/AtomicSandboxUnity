@@ -8,7 +8,6 @@ public class PhotonSystem : MonoBehaviour
 {
     [SerializeField] ParametersPanel panel;
     [SerializeField] SimulationChamber chamber;
-    [SerializeField] float speed = 2000f;        // Å/s khi Simulation speed = 1000 as/s
     [SerializeField] float packetLength = 25f;   // Å
     [SerializeField] float amplitude = 1.5f;     // Å
     [SerializeField] float outsideMargin = 10f;  // Å tia đi thêm sau khi ra khỏi chamber
@@ -16,6 +15,7 @@ public class PhotonSystem : MonoBehaviour
     [SerializeField] float width = 0.15f;
 
     const int Points = 120;
+    const float SpeedOfLightAngstromPerFemtosecond = 2997.92458f;
 
     class Photon
     {
@@ -96,7 +96,8 @@ public class PhotonSystem : MonoBehaviour
         for (int i = photons.Count - 1; i >= 0; i--)
         {
             Photon p = photons[i];
-            p.travelled += speed * (panel.Speed * 0.001f) * Time.deltaTime;
+            float simulationDeltaFs = panel.Speed * 0.001f * Mathf.Min(Time.deltaTime, 1f / 30f);
+            p.travelled += SpeedOfLightAngstromPerFemtosecond * simulationDeltaFs;
             if (p.travelled - packetLength > p.end) p.fade += Time.deltaTime;
 
             if (p.fade >= trailTime)

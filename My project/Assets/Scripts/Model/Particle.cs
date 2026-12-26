@@ -22,7 +22,7 @@ public class Particle
     public readonly List<Vector3> Trail = new();
     const float TrailSpacing = 0.1f;   // Å giữa hai điểm
     const int TrailLength = 500;       // số điểm tối đa
-
+    public int N, L, M;   // dùng cho H
     
 
     public void AddForce(Vector3 f) => Force += f;

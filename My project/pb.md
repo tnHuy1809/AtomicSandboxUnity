@@ -2,100 +2,102 @@
 
 ## Mục tiêu
 
-Sandbox Unity hiển thị các hạt trong buồng 3D. Hiện có danh mục hạt, kéo/thả/chọn/xóa hạt, mô phỏng Coulomb, vẽ điện trường, camera, panel thông số, phóng hạt và hiển thị photon dạng sóng kèm chấm marker.
+Unity project có hai scene: sandbox hạt trong buồng 3D (`SampleScene`) và chế độ quan sát electron cloud/orbital nguyên tử (`AtomReal`). Sandbox có mô phỏng Coulomb, field visualization, photon wave/marker, panel tham số và tương tác camera.
 
 ## Cây thư mục hiện tại
 
 ```text
 AtomicSandboxUnity/                         # Git repository
 └── My project/                             # Unity project root
-    ├── pb.md                               # Brief và snapshot toàn bộ C# script
+    ├── pb.md                               # Tài liệu này và snapshot C# scripts
     ├── formular.md                         # Công thức vật lý dạng LaTeX
     ├── Assets/
     │   ├── InputSystem_Actions.inputactions
     │   ├── Materials/ParticleMat.mat
     │   ├── Prefabs/particle.prefab
     │   ├── Resources/
+    │   │   ├── atoms.json
     │   │   ├── particles.json
-    │   │   ├── avt/                         # Ảnh avatar dùng trên CreativeBar
-    │   │   │   ├── electron.png
-    │   │   │   ├── neutrino.png
-    │   │   │   ├── neutron.png
-    │   │   │   ├── photon.png
-    │   │   │   ├── positron.png
-    │   │   │   └── proton.png
-    │   │   └── Mesh/electron.png            # Texture riêng cho mesh
+    │   │   ├── avt/                         # Avatar hiển thị trên CreativeBar
+    │   │   ├── Mesh/electron.png            # Texture mesh riêng
+    │   │   └── Shader/AtomDot.shader
+    │   ├── Scenes/AtomReal.unity
     │   ├── Scenes/SampleScene.unity
     │   ├── Scripts/
     │   │   ├── Core/UnitFormatter.cs
+    │   │   ├── Model/AtomCatalog.cs
+    │   │   ├── Model/Orbital.cs
     │   │   ├── Model/Particle.cs
     │   │   ├── Model/ParticleCatalog.cs
-    │   │   ├── View/
-    │   │   │   ├── BoxFieldView.cs
-    │   │   │   ├── ChamberCamera.cs
-    │   │   │   ├── ElectricFieldView.cs
-    │   │   │   ├── ParticleInspector.cs
-    │   │   │   ├── ParticleLauncher.cs
-    │   │   │   ├── ParticleSelector.cs
-    │   │   │   ├── ParticleSimulation.cs
-    │   │   │   ├── ParticleView.cs
-    │   │   │   ├── PhotonSystem.cs
-    │   │   │   ├── SimulationChamber.cs
-    │   │   │   └── DragDrop/ParticleDragDrop.cs
-    │   │   └── TutorialInfo/Scripts/        # Readme.cs và Editor/ReadmeEditor.cs
+    │   │   ├── View/Atom/AtomRealView.cs
+    │   │   ├── View/Particle/ParticleDragDrop.cs
+    │   │   ├── View/Particle/ParticleInspector.cs
+    │   │   ├── View/Particle/ParticleLauncher.cs
+    │   │   ├── View/Particle/ParticleSelector.cs
+    │   │   ├── View/Particle/ParticleSimulation.cs
+    │   │   ├── View/Particle/ParticleView.cs
+    │   │   ├── View/BoxFieldView.cs
+    │   │   ├── View/ChamberCamera.cs
+    │   │   ├── View/ElectricFieldView.cs
+    │   │   ├── View/PhotonSystem.cs
+    │   │   └── View/SimulationChamber.cs
     │   ├── Settings/                        # URP và volume profiles
+    │   ├── TutorialInfo/Scripts/
+    │   │   ├── Readme.cs
+    │   │   └── Editor/ReadmeEditor.cs
     │   ├── UI/
     │   │   ├── CreativeBar.cs
     │   │   ├── CreativeBar.uss
     │   │   ├── ParametersPanel.cs
     │   │   └── ParametersPanel.uss
-    │   └── UI Toolkit/                      # PanelSettings và runtime theme
-    ├── Packages/                            # manifest.json, packages-lock.json
+    │   └── UI Toolkit/                      # Panel settings/theme
+    ├── Packages/manifest.json
     └── ProjectSettings/
 ```
 
-## Script responsibilities
+## Vai trò chính của script
 
-| File (tính từ `My project/`) | Trách nhiệm hiện tại |
+| File | Vai trò hiện tại |
 |---|---|
-| `Assets/Scripts/Model/Particle.cs` | Dữ liệu particle, lực/vận tốc/vị trí/trail; tránh tính `F/m` với hạt mass bằng 0. |
-| `Assets/Scripts/Model/ParticleCatalog.cs` | Đọc `Resources/particles.json` và tra particle definition. |
-| `Assets/Scripts/Core/UnitFormatter.cs` | Định dạng độ dài theo fm, Å hoặc nm. |
-| `Assets/Scripts/View/ParticleSimulation.cs` | Tính lực Coulomb từng cặp, bước tích phân, phản xạ thành buồng; neutrino bỏ qua phản xạ thành. |
-| `Assets/Scripts/View/ParticleView.cs` | Đồng bộ model với GameObject, giữ particle tối thiểu theo pixel và vẽ trail. |
-| `Assets/Scripts/View/DragDrop/ParticleDragDrop.cs` | Tạo/kéo/xóa/reset hạt; photon/boson được chuyển sang `PhotonSystem`; quản lý particle đang chọn để launch. |
-| `Assets/Scripts/View/ParticleSelector.cs` | Hover/chọn/focus, kéo particle và xóa bằng Delete. |
-| `Assets/Scripts/View/ParticleLauncher.cs` | Phóng particle đã chọn theo tia camera khi Launch Mode ON; neutrino dùng vận tốc riêng 2000. |
-| `Assets/Scripts/View/PhotonSystem.cs` | Vẽ photon wave/path, marker vàng 6 pixel, giới hạn đoạn tia và fade sau khi ra ngoài buồng. |
-| `Assets/Scripts/View/SimulationChamber.cs` | Kích thước/scale buồng, kiểm tra tia screen có giao bounds và vẽ khung buồng. |
-| `Assets/Scripts/View/ChamberCamera.cs` | Camera free/orbit; Space không còn là phím camera. |
-| `Assets/Scripts/View/ElectricFieldView.cs` | Trace đường sức bắt đầu quanh các điện tích. |
-| `Assets/Scripts/View/BoxFieldView.cs` | Lấy mẫu vector điện trường/điện thế trên lưới và vẽ line mesh. |
-| `Assets/Scripts/View/ParticleInspector.cs` | Panel thông tin particle đang focus. |
-| `Assets/UI/CreativeBar.cs` | Tạo thẻ particle từ JSON và load avatar bằng `image`. |
-| `Assets/UI/ParametersPanel.cs` | Speed, pause, launch mode, launch velocity UI, field toggles, trail, scale, measurements và composition. Space bật/tắt Running khi không gõ input. |
-| `Assets/TutorialInfo/Scripts/Readme.cs` | Asset hướng dẫn mặc định Unity. |
-| `Assets/TutorialInfo/Scripts/Editor/ReadmeEditor.cs` | Custom Inspector cho Readme mặc định. |
+| `Scripts/Model/Particle.cs` | Dữ liệu particle, lực, vận tốc, vị trí, trail; bỏ cập nhật gia tốc nếu mass bằng 0. |
+| `Scripts/Model/ParticleCatalog.cs` | Đọc `Resources/particles.json`. |
+| `Scripts/Model/AtomCatalog.cs` | Đọc `Resources/atoms.json`. |
+| `Scripts/Model/Orbital.cs` | Lấy mẫu phân phối vị trí electron cho orbital. |
+| `Scripts/View/Particle/ParticleSimulation.cs` | Coulomb, tích phân chuyển động, wall loss; neutrino không bị phản xạ ở thành. |
+| `Scripts/View/Particle/ParticleDragDrop.cs` | Tạo/xóa/kéo particle, cập nhật composition, chọn particle để launch; chuyển boson sang `PhotonSystem`. |
+| `Scripts/View/Particle/ParticleView.cs` | Hiển thị particle, giữ kích thước tối thiểu theo pixel, vẽ trail và áp dụng mesh texture. |
+| `Scripts/View/Particle/ParticleLauncher.cs` | Phóng particle đã chọn theo tia camera; dùng launch velocity từ panel, riêng neutrino dùng vận tốc 2000. |
+| `Scripts/View/Particle/ParticleSelector.cs` | Hover/chọn/focus, kéo và xóa particle. |
+| `Scripts/View/Particle/ParticleInspector.cs` | Thông tin particle đang focus. |
+| `Scripts/View/PhotonSystem.cs` | Photon wave/path, marker vàng 6 px, tốc độ ánh sáng theo simulation time và đoạn ngoài chamber. |
+| `Scripts/View/Atom/AtomRealView.cs` | Electron cloud Monte Carlo, nucleus, vỏ xác suất, orbital filter và lát cắt. |
+| `Scripts/View/ChamberCamera.cs` | Free camera/orbit; điều khiển camera không bị giới hạn trong chamber. |
+| `Scripts/View/SimulationChamber.cs` | Kích thước, scale, kiểm tra tia screen-bound và khung buồng. |
+| `Scripts/View/ElectricFieldView.cs`, `BoxFieldView.cs` | Hai cách hiển thị đường sức/trường điện. |
+| `Assets/UI/CreativeBar.cs`, `ParametersPanel.cs` | Danh mục avatar, control panel và trạng thái mô phỏng. |
+| `Assets/TutorialInfo/Scripts/Readme.cs`, `Editor/ReadmeEditor.cs` | Scripts thông tin và custom Inspector mẫu đi kèm Unity. |
 
-## Luồng dữ liệu ảnh
+## Dữ liệu ảnh
 
-- JSON `image` là avatar trên CreativeBar; ví dụ `avt/photon` trỏ `Assets/Resources/avt/photon.png`.
-- JSON `meshImage` là texture riêng trên mesh; ví dụ `Mesh/electron` trỏ `Assets/Resources/Mesh/electron.png`.
-- `Resources.Load` nhận path tương đối từ `Assets/Resources` và bỏ phần mở rộng file.
+- JSON `image` trỏ avatar trong `Resources/avt` để CreativeBar hiển thị.
+- JSON `meshImage` trỏ texture riêng trong `Resources/Mesh` để `ParticleView` áp lên mesh.
+- Các đường dẫn là relative từ `Assets/Resources`, không gồm phần mở rộng.
 
-## Điều khiển và thông số hiện tại
+## Thời gian, photon và giới hạn hiện tại
 
-- Space: bật/tắt thời gian; không dùng để di chuyển camera.
-- Simulation speed: panel khai báo miền `0.00005–2500 as/s`, nhập tối đa 5 chữ số thập phân. PhotonSystem scale chuyển động theo giá trị này.
-- Launch Mode: chọn thẻ trong CreativeBar rồi click trong chamber để phóng. Panel có ô/slider Launch velocity, nhưng `ParticleLauncher` hiện vẫn dùng serialized `launchVelocity`; hai phần này chưa nối với nhau.
-- Photon: chọn photon và launch để `PhotonSystem.Emit`; `PhotonSystem` vẽ marker ngay cả khi pause. `outsideMargin` hiện là 10 Å trong scene.
-- Electron bật khỏi nguyên tử chưa có: chưa có model nguyên tử/liên kết electron hoặc kiểm tra tương tác photon-electron.
+- Panel speed: `0.0005–25000 as/s`, nhập tối đa 5 chữ số thập phân. 1000 as/s tương ứng 1 fs simulation mỗi giây thực.
+- Elapsed time và các bước mô phỏng dùng cùng giới hạn frame delta `1/30 s`; thời gian hiển thị tới 9 chữ số thập phân fs.
+- Photon dùng `c = 2997.92458 Å/fs` nhân với `simulationDeltaFs`; `outsideMargin` đang là 10 Å trong `SampleScene`.
+- AtomReal dựng phân phối electron theo orbital, nhưng photon-electron collision và cơ chế quang điện bật electron chưa được triển khai.
+- Launch velocity UI hiện được `ParticleLauncher` dùng; panel còn có wall-loss 0–1 và Space pause/resume nếu không nhập text.
 
 ## Mở project
 
 Trong Unity Hub, mở `E:\ExtendProject\AtomicSandboxUnity\My project` — thư mục chứa `Assets`, `Packages` và `ProjectSettings`.
 
 ## Snapshot toàn bộ C# scripts
+
+Các khối sau được đồng bộ từ tất cả **21 file `.cs`** đang có dưới `Assets`. Chỉnh sửa file nguồn rồi làm mới snapshot này.
 
 ### `Assets/Scripts/Core/UnitFormatter.cs`
 
@@ -119,6 +121,124 @@ namespace Automica.Core
             if (a < 10) return angstrom.ToString("0.###", c) + " Å";
             return (angstrom / 10).ToString("0.##", c) + " nm";
         }
+    }
+}
+```
+
+### `Assets/Scripts/Model/AtomCatalog.cs`
+
+```csharp
+using System;
+using UnityEngine;
+
+[Serializable]
+public class OrbitalDef
+{
+    public int n, l, m, count;
+    public float zeff;
+}
+
+[Serializable]
+public class AtomDef
+{
+    public string id;
+    public float nucleusDiameter;
+    public OrbitalDef[] orbitals;
+}
+
+public static class AtomCatalog
+{
+    [Serializable] class List { public AtomDef[] atoms; }
+
+    public static AtomDef Find(string id) => Array.Find(
+        JsonUtility.FromJson<List>(Resources.Load<TextAsset>("atoms").text).atoms,
+        a => a.id == id);
+}
+```
+
+### `Assets/Scripts/Model/Orbital.cs`
+
+```csharp
+using System;
+using UnityEngine;
+using Random = UnityEngine.Random;
+
+public class Orbital
+{
+    const int N = 2048;
+    const double A0 = 0.529177; // Å
+
+    readonly int n, l, m, am;
+    readonly double a, rMax;
+    readonly double[] radial, polar;
+
+    public Orbital(int n, int l, int m, double z = 1)
+    {
+        if (n < 1 || l < 0 || l >= n || Math.Abs(m) > l)
+            throw new ArgumentException("Cần n ≥ 1, 0 ≤ l < n, |m| ≤ l");
+        this.n = n; this.l = l; this.m = m; am = Math.Abs(m);
+        a = A0 / z;
+        rMax = a * (2 * n * n + 10 * n);
+        radial = Cdf(0, rMax, r => { double v = r * R(r); return v * v; });
+        polar = Cdf(-1, 1, x => { double v = P(x); return v * v; });
+    }
+
+    public Vector3 Sample(out bool positive)
+    {
+        double r = Invert(radial, 0, rMax);
+        double x = Invert(polar, -1, 1);
+
+        float phi;
+        double t;
+        do
+        {
+            phi = Random.value * 2f * Mathf.PI;
+            t = m > 0 ? Math.Cos(am * phi) : m < 0 ? Math.Sin(am * phi) : 1;
+        } while (Random.value > t * t);
+
+        positive = R(r) * P(x) * t >= 0; // dấu của ψ
+        float s = (float)Math.Sqrt(Math.Max(0, 1 - x * x));
+        // trục z trong vật lý = trục y của Unity
+        return (float)r * new Vector3(s * Mathf.Cos(phi), (float)x, s * Mathf.Sin(phi));
+    }
+
+    double R(double r)
+    {
+        double rho = 2 * r / (n * a);
+        int k = n - l - 1, alpha = 2 * l + 1;
+        double prev = 1, cur = k == 0 ? 1 : 1 + alpha - rho;
+        for (int i = 1; i < k; i++)
+            (prev, cur) = (cur, ((2 * i + 1 + alpha - rho) * cur - (i + alpha) * prev) / (i + 1));
+        return Math.Pow(rho, l) * Math.Exp(-rho / 2) * cur;
+    }
+
+    double P(double x)
+    {
+        double pmm = 1, s = Math.Sqrt(Math.Max(0, 1 - x * x));
+        for (int i = 1; i <= am; i++) pmm *= -(2 * i - 1) * s;
+        if (l == am) return pmm;
+        double prev = pmm, cur = x * (2 * am + 1) * pmm;
+        for (int i = am + 2; i <= l; i++)
+            (prev, cur) = (cur, (x * (2 * i - 1) * cur - (i + am - 1) * prev) / (i - am));
+        return cur;
+    }
+
+    static double[] Cdf(double min, double max, Func<double, double> density)
+    {
+        var c = new double[N + 1];
+        double h = (max - min) / N;
+        for (int i = 0; i < N; i++) c[i + 1] = c[i] + density(min + (i + 0.5) * h);
+        return c;
+    }
+
+    static double Invert(double[] c, double min, double max)
+    {
+        double u = Random.value * c[N];
+        int i = Array.BinarySearch(c, u);
+        if (i < 0) i = ~i;
+        i = Mathf.Clamp(i, 1, N);
+        double f = c[i] > c[i - 1] ? (u - c[i - 1]) / (c[i] - c[i - 1]) : 0;
+        return min + (i - 1 + f) * (max - min) / N;
     }
 }
 ```
@@ -201,6 +321,207 @@ public static class ParticleCatalog
     {
         all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("particles").text).particles;
         return Array.Find(all, p => p.id == id);
+    }
+}
+```
+
+### `Assets/Scripts/View/Atom/AtomRealView.cs`
+
+```csharp
+using System.Collections.Generic;
+using Automica.Core;
+using UnityEngine;
+using UnityEngine.InputSystem;
+
+public class AtomRealView : MonoBehaviour
+{
+    const float CamDistance = 10f;
+    const int Count = 300000;
+
+    [SerializeField] string elementId = "C";
+    const float Lifetime = 1.5f;
+    [SerializeField, Range(0.05f, 1f)] float brightness = 0.35f;
+    [SerializeField] float autoRotate = 12f; // độ/giây, 0 = đứng yên
+    
+    int dotCount = 2000;
+
+    readonly Vector3[] points = new Vector3[Count]; // Å
+    readonly int[] owner = new int[Count];          // chấm thuộc electron nào
+    readonly float[] born = new float[Count];
+    readonly ParticleSystem.Particle[] dots = new ParticleSystem.Particle[Count];
+    readonly List<(Orbital orbital, Color color)> electrons = new();
+
+    
+
+    bool showShells = true;
+    readonly List<(LineRenderer line, float radius)> shells = new();
+    readonly bool[] positive = new bool[Count];
+    readonly List<string> names = new() { "Tất cả" };
+    readonly List<string> orbitalOf = new(); // tên orbital của từng electron
+    int view;
+    bool slice;
+
+    AtomDef atom;
+    ParticleSystem ps;
+    Transform nucleus;
+    float scale = 2.5f; // đơn vị Unity trên 1 Å
+    float yaw, pitch, pending;
+    int next;
+
+    void Start()
+    {
+        atom = AtomCatalog.Find(elementId);
+        if (atom == null)
+        {
+            Debug.LogError($"Không có '{elementId}' trong atom.json", this);
+            enabled = false;
+            return;
+        }
+
+        foreach (var o in atom.orbitals)
+        {
+            var orbital = new Orbital(o.n, o.l, o.m, o.zeff);
+            Color color = o.n == 1 ? Color.yellow
+                        : o.l == 0 ? Color.green
+                        : new Color(0.35f, 0.8f, 1f);
+            if (!shells.Exists(s => s.line.startColor == color)) AddShell(orbital, color);
+            string name = o.n + "spdf".Substring(o.l, 1);
+            if (o.l == 1) name += o.m == 1 ? "x" : o.m == -1 ? "z" : "y";
+            names.Add(name);
+            for (int i = 0; i < o.count; i++)
+            {
+                electrons.Add((orbital, color));
+                orbitalOf.Add(name);
+            }
+        }
+
+        var cam = Camera.main;
+        cam.transform.SetPositionAndRotation(new Vector3(0, 0, -CamDistance), Quaternion.identity);
+        cam.fieldOfView = 60f;
+        cam.clearFlags = CameraClearFlags.SolidColor;
+        cam.backgroundColor = Color.black;
+
+        for (int i = 0; i < Count; i++) born[i] = -100f;
+
+        var go = new GameObject("Cloud");
+        ps = go.AddComponent<ParticleSystem>();
+        var main = ps.main;
+        main.maxParticles = Count;
+        var emission = ps.emission; emission.enabled = false;
+        var shape = ps.shape; shape.enabled = false;
+        
+        go.GetComponent<ParticleSystemRenderer>().material = new Material(Shader.Find("Atom/Dot"));
+
+        var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+        Destroy(sphere.GetComponent<Collider>());
+        sphere.GetComponent<Renderer>().material =
+            new Material(Shader.Find("Sprites/Default")) { color = new Color(1f, 0.4f, 0.3f) };
+        nucleus = sphere.transform;
+    }
+
+    void Update()
+    {
+        if (electrons.Count == 0) return;
+        var mouse = Mouse.current;
+        var keys = Keyboard.current;
+        if (mouse != null)
+        {
+            float scroll = mouse.scroll.ReadValue().y;
+            if (scroll != 0f) scale *= Mathf.Exp(Mathf.Sign(scroll) * 0.25f);
+            if (mouse.rightButton.isPressed)
+            {
+                Vector2 d = mouse.delta.ReadValue() * 0.2f;
+                yaw -= d.x;
+                pitch += d.y;
+            }
+        }
+        if (keys != null && keys.digit1Key.wasPressedThisFrame) scale = 2.5f;
+        scale = Mathf.Clamp(scale, 0.5f, 5e5f);
+
+        next %= dotCount; // phòng khi vừa kéo giảm
+        pending += dotCount / Lifetime * Time.deltaTime;
+        for (; pending >= 1f; pending--)
+        {
+           int e = next % electrons.Count;
+            if (view > 0)
+                do e = Random.Range(0, electrons.Count);
+                while (orbitalOf[e] != names[view]);
+            owner[next] = e;
+            points[next] = electrons[e].orbital.Sample(out positive[next]);
+            born[next] = Time.time;
+            next = (next + 1) % dotCount;
+        }
+
+        yaw += autoRotate * Time.deltaTime;
+
+        var rot = Quaternion.Euler(pitch, yaw, 0f);
+        int used = 0;
+        for (int i = 0; i < dotCount; i++)
+        {
+            float life = 1f - (Time.time - born[i]) / Lifetime;
+            if (life <= 0f) continue;
+            Vector3 p = rot * points[i] * scale;
+            if (slice && Mathf.Abs(p.z) > 0.05f * scale) continue; // lát dày 0,1 Å
+            if (p.sqrMagnitude > 400f) continue; // ngoài khung nhìn
+
+            Color c = view == 0 ? electrons[owner[i]].color : positive[i] ? new Color(0.3f, 0.5f, 1f) : new Color(1f, 0.3f, 0.3f);
+            float near = Mathf.InverseLerp(1.5f * scale, -1.5f * scale, p.z); // 1 = gần camera
+            c.a = life * brightness * Mathf.Lerp(0.15f, 1f, near);
+            dots[used++] = new ParticleSystem.Particle
+            {
+                position = p,
+                startSize = Mathf.Lerp(0.04f, 0.11f, near),
+                startColor = c,
+                startLifetime = 1f,
+                remainingLifetime = 1f
+            };
+        }
+        ps.SetParticles(dots, used);
+
+        nucleus.localScale = Vector3.one * (atom.nucleusDiameter * scale);
+        foreach (var (line, radius) in shells)
+        {
+            line.enabled = showShells;
+            for (int i = 0; i < 128; i++)
+            {
+                float a = i * 2f * Mathf.PI / 128;
+                line.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a)) * (radius * scale));
+            }
+        }
+    }
+
+    void OnGUI()
+    {
+        if (atom == null) return;
+        float height = 2f * CamDistance * Mathf.Tan(30f * Mathf.Deg2Rad) / scale; // Å
+        float pixels = atom.nucleusDiameter / height * Screen.height;
+        GUI.Label(new Rect(12, 96, 200, 20), $"Số chấm: {dotCount:N0}");
+        float t = GUI.HorizontalSlider(new Rect(12, 118, 220, 20),
+            Mathf.Log10(dotCount), 0f, Mathf.Log10(Count));
+        dotCount = Mathf.Clamp(Mathf.RoundToInt(Mathf.Pow(10f, t)), 1, Count);
+        showShells = GUI.Toggle(new Rect(12, 142, 250, 20), showShells, " Hiện vỏ (90% xác suất)");
+        int chosen = GUI.SelectionGrid(new Rect(12, 168, 360, 22), view, names.ToArray(), names.Count);
+        if (chosen != view)
+        {
+            view = chosen;
+            for (int i = 0; i < Count; i++) born[i] = -100f;
+        }
+        slice = GUI.Toggle(new Rect(12, 196, 250, 20), slice, " Xem lát cắt");
+    }
+
+    void AddShell(Orbital orbital, Color color)
+    {
+        var r = new float[5000];
+        for (int i = 0; i < r.Length; i++) r[i] = orbital.Sample(out _).magnitude;
+        System.Array.Sort(r);
+
+        var line = new GameObject("Shell").AddComponent<LineRenderer>();
+        line.material = new Material(Shader.Find("Sprites/Default"));
+        line.startColor = line.endColor = color;
+        line.widthMultiplier = 0.03f;
+        line.loop = true;
+        line.positionCount = 128;
+        shells.Add((line, r[(int)(r.Length * 0.9f)]));
     }
 }
 ```
@@ -481,254 +802,6 @@ namespace Automica.View
 }
 ```
 
-### `Assets/Scripts/View/DragDrop/ParticleDragDrop.cs`
-
-```csharp
-using System;
-using System.Collections.Generic;
-using Automica.View;
-using UnityEngine;
-using UnityEngine.UIElements;
-using System.Linq;
-
-public class ParticleDragDrop : MonoBehaviour
-{
-    [SerializeField] UIDocument document;        // UIDocument của CreativeBar
-    [SerializeField] ParticleView prefab;
-    [SerializeField] SimulationChamber chamber;
-    [SerializeField] ParametersPanel parameters;
-    [SerializeField] ElectricFieldView fieldView;
-    [SerializeField] PhotonSystem photons;
-    
-    public readonly List<Particle> Particles = new();
-    public IReadOnlyList<ParticleView> Views => views;
-
-    readonly List<ParticleView> views = new();
-    readonly List<VisualElement> slots = new();
-    VisualElement activeSlot;
-    ParticleView ghost;
-
-    void Start()   // chạy sau khi UI đã dựng trong OnEnable
-    {
-        if (!document || !parameters || !chamber)
-        {
-            Debug.LogError("ParticleDragDrop cần UIDocument, ParametersPanel và SimulationChamber.", this);
-            enabled = false;
-            return;
-        }
-
-        document.rootVisualElement.Query<VisualElement>().ForEach(element =>
-        {
-            if (string.IsNullOrEmpty(element.name)
-                || !element.name.EndsWith("-slot", StringComparison.Ordinal)) return;
-
-            slots.Add(element);
-            element.RegisterCallback<PointerDownEvent>(e => OnDown(element, e));
-            element.RegisterCallback<PointerMoveEvent>(OnMove);
-            element.RegisterCallback<PointerUpEvent>(OnUp);
-            element.RegisterCallback<PointerCaptureOutEvent>(_ => Cancel());
-        });
-        if (slots.Count == 0) { Debug.LogError("Không tìm thấy particle slot"); return; }
-
-        parameters.ResetClicked += Clear;
-        if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
-        fieldView.Source = () => Particles.Select(p => (p.Position, p.Charge));
-    }
-
-    void OnDestroy()
-    {
-        if (!parameters) return;
-        parameters.ResetClicked -= Clear;
-        if (chamber) parameters.ChamberScaleChanged -= chamber.SetScale;
-    }
-
-    void OnDown(VisualElement source, PointerDownEvent e)
-    {
-        if (e.button != 0 || ghost) return;
-        if (parameters.LaunchMode)
-        {
-            ToggleLaunch(source);
-            return;       // đang Launch thì không kéo thả
-        }
-
-        string slotId = source.name.Substring(0, source.name.Length - "-slot".Length);
-        if (ParticleCatalog.Find(slotId)?.family == "boson") return; 
-
-
-        if (!prefab)
-        {
-            Debug.LogError("ParticleDragDrop chưa được gán ParticleView prefab.", this);
-            return;
-        }
-
-        activeSlot = source;
-        activeSlot.CapturePointer(e.pointerId);
-        ghost = Instantiate(prefab, WorldPoint(e.position), Quaternion.identity);
-    }
-
-    void OnMove(PointerMoveEvent e)
-    {
-        if (ghost) ghost.transform.position = WorldPoint(e.position);
-    }
-
-    void OnUp(PointerUpEvent e)
-    {
-        if (!ghost || activeSlot == null || e.button != 0) return;
-
-        if (activeSlot.panel.Pick(e.position) == null)   // không thả lên UI
-        {
-            string id = activeSlot.name.EndsWith("-slot", StringComparison.Ordinal)
-                ? activeSlot.name.Substring(0, activeSlot.name.Length - 5)
-                : "particle";
-            var title = activeSlot.Q<Label>(className: "title");
-            var particle = new Particle
-            {
-                Id = id,
-                DisplayName = title?.text ?? id,
-                Position = WorldPoint(e.position)
-            };
-
-            var def = ParticleCatalog.Find(id);
-            if (def != null)
-            {
-                particle.Mass = def.mass;
-                particle.Charge = def.charge;
-                particle.Diameter = def.displayDiameter;
-                particle.MeshImagePath = def.meshImage;
-            }
-
-            ghost.Bind(particle);
-            Particles.Add(particle);
-            views.Add(ghost);
-            ghost = null;
-            parameters.SetComposition(0, 0, Particles.Count);
-        }
-        activeSlot.ReleasePointer(e.pointerId);
-        Cancel();
-    }
-
-    void Cancel()
-    {
-        if (ghost) Destroy(ghost.gameObject);
-        ghost = null;
-    }
-
-    void Clear()
-    {
-        foreach (var v in views) Destroy(v.gameObject);
-        views.Clear();
-        Particles.Clear();
-        parameters.SetComposition(0, 0, 0);
-    }
-
-    Vector3 WorldPoint(Vector2 p)
-    {
-        Camera cam = Camera.main;
-        Rect r = activeSlot.panel.visualTree.worldBound;
-        Ray ray = cam.ViewportPointToRay(new Vector3(p.x / r.width, 1f - p.y / r.height));
-
-        // mặt phẳng đi qua tâm hộp, song song màn hình
-        Vector3 center = chamber.transform.position;
-        float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward), 20f);
-        Vector3 pos = ray.GetPoint(depth / Vector3.Dot(ray.direction, cam.transform.forward));
-
-        Vector3 half = chamber.Size * 0.5f;
-        return Vector3.Max(center - half, Vector3.Min(center + half, pos));
-    }
-
-    public void Move(ParticleView view, Vector3 position)
-    {
-        Vector3 center = chamber.transform.position;
-        Vector3 half = chamber.Size * 0.5f;
-        position = Vector3.Max(center - half, Vector3.Min(center + half, position));
-        
-        view.Model.Trail.Clear();
-
-        view.Model.Position = position;
-        view.Model.Velocity = Vector3.zero;
-        view.transform.position = position;
-    }
-
-    public void Remove(ParticleView view)
-    {
-        if (!view || !views.Remove(view)) return;
-        Particles.Remove(view.Model);
-        Destroy(view.gameObject);
-        parameters.SetComposition(0, 0, Particles.Count);
-    }
-    void UpdateComposition()
-    {
-        int Count(string id) => Particles.FindAll(x => x.Id == id).Count;
-        parameters.SetComposition(Count("proton"), Count("neutron"), Count("electron"));
-    }
-    
-    public void Spawn(string id, Vector3 position, Vector3 velocity)
-    {
-        var def = ParticleCatalog.Find(id);
-        if (def == null) return;
-
-        if (def.family == "boson")
-        {
-            photons.Emit(position, velocity, def.energyEv);   // chỉ lấy hướng
-            return;
-        }
-
-        var particle = new Particle
-        {
-            Id = id, DisplayName = def.label,
-            Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
-            MeshImagePath = def.meshImage,
-            Position = position, Velocity = velocity
-        };
-        var view = Instantiate(prefab, position, Quaternion.identity);
-        view.Bind(particle);
-        Particles.Add(particle);
-        views.Add(view);
-        UpdateComposition();
-    }
-
-    // Launch all of particles
-    public string LaunchId { get; private set; }   // null = chưa chọn hạt nào
-    VisualElement launchSlot;
-
-    void ToggleLaunch(VisualElement slot)
-    {
-        bool same = launchSlot == slot;
-        ClearLaunchSelection();
-        if (same) return;
-
-        launchSlot = slot;
-        LaunchId = slot.name.Substring(0, slot.name.Length - "-slot".Length);
-        slot.AddToClassList("card--selected");
-    }
-
-    void ClearLaunchSelection()
-    {
-        launchSlot?.RemoveFromClassList("card--selected");
-        launchSlot = null;
-        LaunchId = null;
-    }
-
-    void Update()
-    {
-        if (parameters && !parameters.LaunchMode && LaunchId != null)
-            ClearLaunchSelection();
-    }
-    void LateUpdate()
-    {
-        if (!chamber) return;
-        float limit = chamber.MaxSide * 2f;
-        for (int i = views.Count - 1; i >= 0; i--)
-        {
-            Particle p = views[i].Model;
-            if (p.Id == "neutrino" &&
-                (p.Position - chamber.transform.position).sqrMagnitude > limit * limit)
-                Remove(views[i]);
-        }
-    }
-}
-```
-
 ### `Assets/Scripts/View/ElectricFieldView.cs`
 
 ```csharp
@@ -850,7 +923,257 @@ public class ElectricFieldView : MonoBehaviour
 }
 ```
 
-### `Assets/Scripts/View/ParticleInspector.cs`
+### `Assets/Scripts/View/Particle/ParticleDragDrop.cs`
+
+```csharp
+using System;
+using System.Collections.Generic;
+using Automica.View;
+using UnityEngine;
+using UnityEngine.UIElements;
+using System.Linq;
+
+public class ParticleDragDrop : MonoBehaviour
+{
+    [SerializeField] UIDocument document;        // UIDocument của CreativeBar
+    [SerializeField] ParticleView prefab;
+    [SerializeField] SimulationChamber chamber;
+    [SerializeField] ParametersPanel parameters;
+    [SerializeField] ElectricFieldView fieldView;
+    [SerializeField] PhotonSystem photons;
+    
+    public readonly List<Particle> Particles = new();
+    public IReadOnlyList<ParticleView> Views => views;
+
+    readonly List<ParticleView> views = new();
+    readonly List<VisualElement> slots = new();
+    VisualElement activeSlot;
+    ParticleView ghost;
+
+    void Start()   // chạy sau khi UI đã dựng trong OnEnable
+    {
+        if (!document || !parameters || !chamber)
+        {
+            Debug.LogError("ParticleDragDrop cần UIDocument, ParametersPanel và SimulationChamber.", this);
+            enabled = false;
+            return;
+        }
+
+        document.rootVisualElement.Query<VisualElement>().ForEach(element =>
+        {
+            if (string.IsNullOrEmpty(element.name)
+                || !element.name.EndsWith("-slot", StringComparison.Ordinal)) return;
+
+            slots.Add(element);
+            element.RegisterCallback<PointerDownEvent>(e => OnDown(element, e));
+            element.RegisterCallback<PointerMoveEvent>(OnMove);
+            element.RegisterCallback<PointerUpEvent>(OnUp);
+            element.RegisterCallback<PointerCaptureOutEvent>(_ => Cancel());
+        });
+        if (slots.Count == 0) { Debug.LogError("Không tìm thấy particle slot"); return; }
+
+        parameters.ResetClicked += Clear;
+        if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
+        fieldView.Source = () => Particles.Select(p => (p.Position, p.Charge));
+    }
+
+    void OnDestroy()
+    {
+        if (!parameters) return;
+        parameters.ResetClicked -= Clear;
+        if (chamber) parameters.ChamberScaleChanged -= chamber.SetScale;
+    }
+
+    void OnDown(VisualElement source, PointerDownEvent e)
+    {
+        if (e.button != 0 || ghost) return;
+        if (parameters.LaunchMode)
+        {
+            ToggleLaunch(source);
+            return;       // đang Launch thì không kéo thả
+        }
+
+        string slotId = source.name.Substring(0, source.name.Length - "-slot".Length);
+        if (ParticleCatalog.Find(slotId)?.family == "boson") return; 
+
+
+        if (!prefab)
+        {
+            Debug.LogError("ParticleDragDrop chưa được gán ParticleView prefab.", this);
+            return;
+        }
+
+        activeSlot = source;
+        activeSlot.CapturePointer(e.pointerId);
+        ghost = Instantiate(prefab, WorldPoint(e.position), Quaternion.identity);
+    }
+
+    void OnMove(PointerMoveEvent e)
+    {
+        if (ghost) ghost.transform.position = WorldPoint(e.position);
+    }
+
+    void OnUp(PointerUpEvent e)
+    {
+        if (!ghost || activeSlot == null || e.button != 0) return;
+
+        if (activeSlot.panel.Pick(e.position) == null)   // không thả lên UI
+        {
+            string id = activeSlot.name.EndsWith("-slot", StringComparison.Ordinal)
+                ? activeSlot.name.Substring(0, activeSlot.name.Length - 5)
+                : "particle";
+            var title = activeSlot.Q<Label>(className: "title");
+            var particle = new Particle
+            {
+                Id = id,
+                DisplayName = title?.text ?? id,
+                Position = WorldPoint(e.position)
+            };
+
+            var def = ParticleCatalog.Find(id);
+            if (def != null)
+            {
+                particle.Mass = def.mass;
+                particle.Charge = def.charge;
+                particle.Diameter = def.displayDiameter;
+                particle.MeshImagePath = def.meshImage;
+            }
+
+            ghost.Bind(particle);
+            Particles.Add(particle);
+            views.Add(ghost);
+            ghost = null;
+            UpdateComposition();
+        }
+        activeSlot.ReleasePointer(e.pointerId);
+        Cancel();
+    }
+
+    void Cancel()
+    {
+        if (ghost) Destroy(ghost.gameObject);
+        ghost = null;
+    }
+
+    void Clear()
+    {
+        foreach (var v in views) Destroy(v.gameObject);
+        views.Clear();
+        Particles.Clear();
+        parameters.SetComposition(0, 0, 0, 0, 0);
+    }
+
+    Vector3 WorldPoint(Vector2 p)
+    {
+        Camera cam = Camera.main;
+        Rect r = activeSlot.panel.visualTree.worldBound;
+        Ray ray = cam.ViewportPointToRay(new Vector3(p.x / r.width, 1f - p.y / r.height));
+
+        // mặt phẳng đi qua tâm hộp, song song màn hình
+        Vector3 center = chamber.transform.position;
+        float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward), 20f);
+        Vector3 pos = ray.GetPoint(depth / Vector3.Dot(ray.direction, cam.transform.forward));
+
+        Vector3 half = chamber.Size * 0.5f;
+        return Vector3.Max(center - half, Vector3.Min(center + half, pos));
+    }
+
+    public void Move(ParticleView view, Vector3 position)
+    {
+        Vector3 center = chamber.transform.position;
+        Vector3 half = chamber.Size * 0.5f;
+        position = Vector3.Max(center - half, Vector3.Min(center + half, position));
+        
+        view.Model.Trail.Clear();
+
+        view.Model.Position = position;
+        view.Model.Velocity = Vector3.zero;
+        view.transform.position = position;
+    }
+
+    public void Remove(ParticleView view)
+    {
+        if (!view || !views.Remove(view)) return;
+        Particles.Remove(view.Model);
+        Destroy(view.gameObject);
+        UpdateComposition();
+    }
+
+    void UpdateComposition()
+    {
+        int Count(string id) => Particles.FindAll(x => x.Id == id).Count;
+        int q = Mathf.RoundToInt(Particles.Sum(x => x.Charge));
+        parameters.SetComposition(Particles.Count, Count("proton"), Count("neutron"), Count("electron"), q);
+    }
+    
+    public void Spawn(string id, Vector3 position, Vector3 velocity)
+    {
+        var def = ParticleCatalog.Find(id);
+        if (def == null) return;
+
+        if (def.family == "boson")
+        {
+            photons.Emit(position, velocity, def.energyEv);   // chỉ lấy hướng
+            return;
+        }
+
+        var particle = new Particle
+        {
+            Id = id, DisplayName = def.label,
+            Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
+            MeshImagePath = def.meshImage,
+            Position = position, Velocity = velocity
+        };
+        var view = Instantiate(prefab, position, Quaternion.identity);
+        view.Bind(particle);
+        Particles.Add(particle);
+        views.Add(view);
+        UpdateComposition();
+    }
+
+    // Launch all of particles
+    public string LaunchId { get; private set; }   // null = chưa chọn hạt nào
+    VisualElement launchSlot;
+
+    void ToggleLaunch(VisualElement slot)
+    {
+        bool same = launchSlot == slot;
+        ClearLaunchSelection();
+        if (same) return;
+
+        launchSlot = slot;
+        LaunchId = slot.name.Substring(0, slot.name.Length - "-slot".Length);
+        slot.AddToClassList("card--selected");
+    }
+
+    void ClearLaunchSelection()
+    {
+        launchSlot?.RemoveFromClassList("card--selected");
+        launchSlot = null;
+        LaunchId = null;
+    }
+
+    void Update()
+    {
+        if (parameters && !parameters.LaunchMode && LaunchId != null)
+            ClearLaunchSelection();
+    }
+    void LateUpdate()
+    {
+        if (!chamber) return;
+        float limit = chamber.MaxSide * 2f;
+        for (int i = views.Count - 1; i >= 0; i--)
+        {
+            Particle p = views[i].Model;
+            if (p.Id == "neutrino" &&
+                (p.Position - chamber.transform.position).sqrMagnitude > limit * limit)
+                Remove(views[i]);
+        }
+    }
+}
+```
+
+### `Assets/Scripts/View/Particle/ParticleInspector.cs`
 
 ```csharp
 using Automica.View;
@@ -941,7 +1264,7 @@ public class ParticleInspector : MonoBehaviour
 }
 ```
 
-### `Assets/Scripts/View/ParticleLauncher.cs`
+### `Assets/Scripts/View/Particle/ParticleLauncher.cs`
 
 ```csharp
 using Automica.View;
@@ -970,13 +1293,13 @@ public class ParticleLauncher : MonoBehaviour
         bounds.IntersectRay(ray, out float enter);
         Vector3 start = bounds.ClosestPoint(ray.GetPoint(Mathf.Max(enter, 0f) + spawnDistance));
 
-        float v = particles.LaunchId == "neutrino" ? 2000f : launchVelocity;
+        float v = particles.LaunchId == "neutrino" ? 2000f : panel.LaunchVelocity;
         particles.Spawn(particles.LaunchId, start, ray.direction * v);
     }
 }
 ```
 
-### `Assets/Scripts/View/ParticleSelector.cs`
+### `Assets/Scripts/View/Particle/ParticleSelector.cs`
 
 ```csharp
 using Automica.View;
@@ -1187,7 +1510,7 @@ public class ParticleSelector : MonoBehaviour
 }
 ```
 
-### `Assets/Scripts/View/ParticleSimulation.cs`
+### `Assets/Scripts/View/Particle/ParticleSimulation.cs`
 
 ```csharp
 using Automica.View;
@@ -1243,14 +1566,14 @@ public class ParticleSimulation : MonoBehaviour
                 float x = p.Position[k] - center[k];
                 if (Mathf.Abs(x) <= half[k]) continue;
                 p.Position[k] = center[k] + Mathf.Sign(x) * half[k];
-                p.Velocity[k] = -Mathf.Sign(x) * Mathf.Abs(p.Velocity[k]);
+                p.Velocity[k] = -Mathf.Sign(x) * Mathf.Abs(p.Velocity[k]) * (1f - panel.WallLoss);
             }
         }
     }
 }
 ```
 
-### `Assets/Scripts/View/ParticleView.cs`
+### `Assets/Scripts/View/Particle/ParticleView.cs`
 
 ```csharp
 using UnityEngine;
@@ -1359,7 +1682,6 @@ public class PhotonSystem : MonoBehaviour
 {
     [SerializeField] ParametersPanel panel;
     [SerializeField] SimulationChamber chamber;
-    [SerializeField] float speed = 2000f;        // Å/s khi Simulation speed = 1000 as/s
     [SerializeField] float packetLength = 25f;   // Å
     [SerializeField] float amplitude = 1.5f;     // Å
     [SerializeField] float outsideMargin = 10f;  // Å tia đi thêm sau khi ra khỏi chamber
@@ -1367,6 +1689,7 @@ public class PhotonSystem : MonoBehaviour
     [SerializeField] float width = 0.15f;
 
     const int Points = 120;
+    const float SpeedOfLightAngstromPerFemtosecond = 2997.92458f;
 
     class Photon
     {
@@ -1447,7 +1770,8 @@ public class PhotonSystem : MonoBehaviour
         for (int i = photons.Count - 1; i >= 0; i--)
         {
             Photon p = photons[i];
-            p.travelled += speed * (panel.Speed * 0.001f) * Time.deltaTime;
+            float simulationDeltaFs = panel.Speed * 0.001f * Mathf.Min(Time.deltaTime, 1f / 30f);
+            p.travelled += SpeedOfLightAngstromPerFemtosecond * simulationDeltaFs;
             if (p.travelled - packetLength > p.end) p.fade += Time.deltaTime;
 
             if (p.fade >= trailTime)
@@ -2001,6 +2325,7 @@ public class CreativeBar : MonoBehaviour
     public static bool IsPointerOverUI(Vector2 screenPosition)
     {
         if (rootElement?.panel == null) return PointerOver;
+        screenPosition.y = Screen.height - screenPosition.y;
         Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(rootElement.panel, screenPosition);
         return rootElement.panel.Pick(panelPosition) != null;
     }
@@ -2231,6 +2556,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using Automica.View;
 
 [RequireComponent(typeof(UIDocument))]
 public class ParametersPanel : MonoBehaviour
@@ -2264,10 +2590,11 @@ public class ParametersPanel : MonoBehaviour
     }
 
     public float Temperature { get; private set; } = 300f;   // K
-    public float Speed { get; private set; } = 1000f;        // fs/s
+    public float Speed { get; private set; } = 1000f;        // as/s
     public float LaunchVelocity { get; private set; } = 20f; // Å/fs
     public int ChamberScale { get; private set; } = 1;
     public bool Running { get; private set; } = true;
+    public float WallLoss { get; private set; } = 0f;   // 0 = đàn hồi
 
     private const float MinLaunchVelocity = 0f;
     private const float MaxLaunchVelocity = 100f;
@@ -2278,7 +2605,7 @@ public class ParametersPanel : MonoBehaviour
     private VisualElement panel;
     private Label status, measuredT, pressure, ideal, volume, time, total, protons, neutrons, electrons, charge, state;
     private Button pauseButton;
-    private double elapsedPs;
+    private double elapsedFs;
     private int particleCount;
 
     private void OnEnable()
@@ -2310,10 +2637,11 @@ public class ParametersPanel : MonoBehaviour
 
         var c = Section(scroll, "CONTROLS");
         
-        Control(c, "Simulation speed", "as/s", 0.00005f, 2500f, Speed, v => Speed = v, decimals: 5);
+        Control(c, "Simulation speed", "as/s", 0.0005f, 25000f, Speed, v => Speed = v, decimals: 5);
+        Control(c, "Wall loss", "", 0f, 1f, WallLoss, v => WallLoss = v, decimals: 2);
         var row = Box(c, "row");
         pauseButton = Btn(row, "Pause", "btn", ToggleRunning);
-        Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
+        Btn(row, "Reset", "btn", () => { elapsedFs = 0; ResetClicked?.Invoke(); });
         status = Text(row, "● Running", "status");
 
         var launchVelocityControl = Box(c, "launch-velocity-control");
@@ -2405,6 +2733,8 @@ public class ParametersPanel : MonoBehaviour
             trailButton.text = ParticleView.ShowTrail ? "Trail: ON" : "Trail: OFF";
         });
 
+        
+
         var size = Box(Section(scroll, "CHAMBER SIZE"), "segments");
         foreach (var s in new[] { 1, 5, 10 })
         {
@@ -2435,7 +2765,7 @@ public class ParametersPanel : MonoBehaviour
         state = Text(k, "", "state");
 
         SetMeasurements(null, null);
-        SetComposition(0, 0, 0);
+        SetComposition(0, 0, 0, 0, 0);
     }
 
     private void OnDisable()
@@ -2451,8 +2781,9 @@ public class ParametersPanel : MonoBehaviour
             ToggleRunning();
 
         if (creativeBar != null) panel.style.bottom = creativeBar.Height;
-        if (Running) elapsedPs += Speed * Time.deltaTime / 1e6;
-        time.text = $"{elapsedPs * 1000:0.00} fs";
+        float frameDelta = Mathf.Min(Time.deltaTime, 1f / 30f);
+        if (Running) elapsedFs += (double)Speed * 0.001 * frameDelta;
+        time.text = $"{elapsedFs:0.#########} fs";
     }
 
     private void ToggleRunning()
@@ -2471,14 +2802,14 @@ public class ParametersPanel : MonoBehaviour
         pressure.text = megaPascal.HasValue ? $"{megaPascal:0.00} MPa" : "—";
     }
 
-    public void SetComposition(int p, int n, int e)
+    public void SetComposition(int count, int p, int n, int e, int q)
     {
-        particleCount = p + n + e;
-        total.text = particleCount.ToString();
+        particleCount = count;
+        total.text = count.ToString();
         protons.text = p.ToString();
         neutrons.text = n.ToString();
         electrons.text = e.ToString();
-        int q = p - e;
+            
         charge.text = q > 0 ? $"+{q} e" : $"{q} e";
         state.text = q > 0 ? "Positive" : q < 0 ? "Negative" : "Neutral";
         state.EnableInClassList("positive", q > 0);

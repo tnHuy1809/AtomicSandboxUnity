@@ -36,11 +36,13 @@ public class ParametersPanel : MonoBehaviour
     }
 
     public float Temperature { get; private set; } = 300f;   // K
-    public float Speed { get; private set; } = 1000f;        // fs/s
+    public float Speed { get; private set; } = 1000f;        // as/s
     public float LaunchVelocity { get; private set; } = 20f; // Å/fs
     public int ChamberScale { get; private set; } = 1;
     public bool Running { get; private set; } = true;
     public float WallLoss { get; private set; } = 0f;   // 0 = đàn hồi
+
+    public EnergyChart Chart { get; private set; }
 
     private const float MinLaunchVelocity = 0f;
     private const float MaxLaunchVelocity = 100f;
@@ -51,7 +53,7 @@ public class ParametersPanel : MonoBehaviour
     private VisualElement panel;
     private Label status, measuredT, pressure, ideal, volume, time, total, protons, neutrons, electrons, charge, state;
     private Button pauseButton;
-    private double elapsedPs;
+    private double elapsedFs;
     private int particleCount;
 
     private void OnEnable()
@@ -83,11 +85,11 @@ public class ParametersPanel : MonoBehaviour
 
         var c = Section(scroll, "CONTROLS");
         
-        Control(c, "Simulation speed", "as/s", 0.00005f, 25000f, Speed, v => Speed = v, decimals: 5);
+        Control(c, "Simulation speed", "as/s", 0.0005f, 25000f, Speed, v => Speed = v, decimals: 5);
         Control(c, "Wall loss", "", 0f, 1f, WallLoss, v => WallLoss = v, decimals: 2);
         var row = Box(c, "row");
         pauseButton = Btn(row, "Pause", "btn", ToggleRunning);
-        Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
+        Btn(row, "Reset", "btn", () => { elapsedFs = 0; ResetClicked?.Invoke(); });
         status = Text(row, "● Running", "status");
 
         var launchVelocityControl = Box(c, "launch-velocity-control");
@@ -201,6 +203,8 @@ public class ParametersPanel : MonoBehaviour
         ideal = Line(m, "Ideal gas reference");
         volume = Line(m, "Volume");
         time = Line(m, "Elapsed time");
+        Chart = new EnergyChart();
+        m.Add(Chart);
 
         var k = Section(scroll, "COMPOSITION");
         total = Line(k, "Total particles N");
@@ -227,8 +231,9 @@ public class ParametersPanel : MonoBehaviour
             ToggleRunning();
 
         if (creativeBar != null) panel.style.bottom = creativeBar.Height;
-        if (Running) elapsedPs += Speed * Time.deltaTime / 1e6;
-        time.text = $"{elapsedPs * 1000:0.00} fs";
+        float frameDelta = Mathf.Min(Time.deltaTime, 1f / 30f);
+        if (Running) elapsedFs += (double)Speed * 0.001 * frameDelta;
+        time.text = $"{elapsedFs:0.#########} fs";
     }
 
     private void ToggleRunning()

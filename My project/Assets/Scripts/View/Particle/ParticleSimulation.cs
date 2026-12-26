@@ -11,6 +11,8 @@ public class ParticleSimulation : MonoBehaviour
     [SerializeField] ParametersPanel panel;
     [SerializeField] SimulationChamber chamber;
 
+    [SerializeField] Radiation radiation;
+
     void Update()
     {
         if (!panel.Running) return;
@@ -21,7 +23,7 @@ public class ParticleSimulation : MonoBehaviour
         if (steps <= 0) return;
         float dt = total / steps;
 
-        for (int i = 0; i < steps; i++) Step(dt);
+        for (int i = 0; i < steps; i++) { Step(dt); radiation.Apply(dt); }
     }
 
     void Step(float dt)

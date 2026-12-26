@@ -242,4 +242,22 @@ public class ParticleDragDrop : MonoBehaviour
                 Remove(views[i]);
         }
     }
+
+    public Particle FormHydrogen(Particle p, Particle e)
+    {
+        float mass = p.Mass + e.Mass;
+        var h = new Particle
+        {
+            Id = "hydrogen", DisplayName = "H", Mass = mass, Charge = 0f, Diameter = 1.06f,
+            Position = (p.Position * p.Mass + e.Position * e.Mass) / mass,
+            Velocity = (p.Velocity * p.Mass + e.Velocity * e.Mass) / mass
+        };
+        Remove(views.Find(v => v.Model == p));
+        Remove(views.Find(v => v.Model == e));
+        var view = Instantiate(prefab, h.Position, Quaternion.identity);
+        view.Bind(h);
+        Particles.Add(h);
+        views.Add(view);
+        return h;
+    }
 }
