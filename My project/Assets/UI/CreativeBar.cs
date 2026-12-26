@@ -14,6 +14,7 @@ public class CreativeBar : MonoBehaviour
     public static bool IsPointerOverUI(Vector2 screenPosition)
     {
         if (rootElement?.panel == null) return PointerOver;
+        screenPosition.y = Screen.height - screenPosition.y;
         Vector2 panelPosition = RuntimePanelUtils.ScreenToPanel(rootElement.panel, screenPosition);
         return rootElement.panel.Pick(panelPosition) != null;
     }

@@ -51,7 +51,7 @@ public class ParticleSimulation : MonoBehaviour
                 float x = p.Position[k] - center[k];
                 if (Mathf.Abs(x) <= half[k]) continue;
                 p.Position[k] = center[k] + Mathf.Sign(x) * half[k];
-                p.Velocity[k] = -Mathf.Sign(x) * Mathf.Abs(p.Velocity[k]);
+                p.Velocity[k] = -Mathf.Sign(x) * Mathf.Abs(p.Velocity[k]) * (1f - panel.WallLoss);
             }
         }
     }

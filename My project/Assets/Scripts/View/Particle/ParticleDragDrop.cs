@@ -115,7 +115,7 @@ public class ParticleDragDrop : MonoBehaviour
             Particles.Add(particle);
             views.Add(ghost);
             ghost = null;
-            parameters.SetComposition(0, 0, Particles.Count);
+            UpdateComposition();
         }
         activeSlot.ReleasePointer(e.pointerId);
         Cancel();
@@ -132,7 +132,7 @@ public class ParticleDragDrop : MonoBehaviour
         foreach (var v in views) Destroy(v.gameObject);
         views.Clear();
         Particles.Clear();
-        parameters.SetComposition(0, 0, 0);
+        parameters.SetComposition(0, 0, 0, 0, 0);
     }
 
     Vector3 WorldPoint(Vector2 p)
@@ -168,12 +168,14 @@ public class ParticleDragDrop : MonoBehaviour
         if (!view || !views.Remove(view)) return;
         Particles.Remove(view.Model);
         Destroy(view.gameObject);
-        parameters.SetComposition(0, 0, Particles.Count);
+        UpdateComposition();
     }
+
     void UpdateComposition()
     {
         int Count(string id) => Particles.FindAll(x => x.Id == id).Count;
-        parameters.SetComposition(Count("proton"), Count("neutron"), Count("electron"));
+        int q = Mathf.RoundToInt(Particles.Sum(x => x.Charge));
+        parameters.SetComposition(Particles.Count, Count("proton"), Count("neutron"), Count("electron"), q);
     }
     
     public void Spawn(string id, Vector3 position, Vector3 velocity)

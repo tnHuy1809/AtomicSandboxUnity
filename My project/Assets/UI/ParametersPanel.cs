@@ -2,6 +2,7 @@ using System.Globalization;
 using UnityEngine;
 using UnityEngine.InputSystem;
 using UnityEngine.UIElements;
+using Automica.View;
 
 [RequireComponent(typeof(UIDocument))]
 public class ParametersPanel : MonoBehaviour
@@ -39,6 +40,7 @@ public class ParametersPanel : MonoBehaviour
     public float LaunchVelocity { get; private set; } = 20f; // Å/fs
     public int ChamberScale { get; private set; } = 1;
     public bool Running { get; private set; } = true;
+    public float WallLoss { get; private set; } = 0f;   // 0 = đàn hồi
 
     private const float MinLaunchVelocity = 0f;
     private const float MaxLaunchVelocity = 100f;
@@ -81,7 +83,8 @@ public class ParametersPanel : MonoBehaviour
 
         var c = Section(scroll, "CONTROLS");
         
-        Control(c, "Simulation speed", "as/s", 0.00005f, 2500f, Speed, v => Speed = v, decimals: 5);
+        Control(c, "Simulation speed", "as/s", 0.00005f, 25000f, Speed, v => Speed = v, decimals: 5);
+        Control(c, "Wall loss", "", 0f, 1f, WallLoss, v => WallLoss = v, decimals: 2);
         var row = Box(c, "row");
         pauseButton = Btn(row, "Pause", "btn", ToggleRunning);
         Btn(row, "Reset", "btn", () => { elapsedPs = 0; ResetClicked?.Invoke(); });
@@ -176,6 +179,8 @@ public class ParametersPanel : MonoBehaviour
             trailButton.text = ParticleView.ShowTrail ? "Trail: ON" : "Trail: OFF";
         });
 
+        
+
         var size = Box(Section(scroll, "CHAMBER SIZE"), "segments");
         foreach (var s in new[] { 1, 5, 10 })
         {
@@ -206,7 +211,7 @@ public class ParametersPanel : MonoBehaviour
         state = Text(k, "", "state");
 
         SetMeasurements(null, null);
-        SetComposition(0, 0, 0);
+        SetComposition(0, 0, 0, 0, 0);
     }
 
     private void OnDisable()
@@ -242,14 +247,14 @@ public class ParametersPanel : MonoBehaviour
         pressure.text = megaPascal.HasValue ? $"{megaPascal:0.00} MPa" : "—";
     }
 
-    public void SetComposition(int p, int n, int e)
+    public void SetComposition(int count, int p, int n, int e, int q)
     {
-        particleCount = p + n + e;
-        total.text = particleCount.ToString();
+        particleCount = count;
+        total.text = count.ToString();
         protons.text = p.ToString();
         neutrons.text = n.ToString();
         electrons.text = e.ToString();
-        int q = p - e;
+            
         charge.text = q > 0 ? $"+{q} e" : $"{q} e";
         state.text = q > 0 ? "Positive" : q < 0 ? "Negative" : "Neutral";
         state.EnableInClassList("positive", q > 0);

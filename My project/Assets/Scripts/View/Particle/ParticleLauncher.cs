@@ -24,7 +24,7 @@ public class ParticleLauncher : MonoBehaviour
         bounds.IntersectRay(ray, out float enter);
         Vector3 start = bounds.ClosestPoint(ray.GetPoint(Mathf.Max(enter, 0f) + spawnDistance));
 
-        float v = particles.LaunchId == "neutrino" ? 2000f : launchVelocity;
+        float v = particles.LaunchId == "neutrino" ? 2000f : panel.LaunchVelocity;
         particles.Spawn(particles.LaunchId, start, ray.direction * v);
     }
 }

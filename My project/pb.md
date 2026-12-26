@@ -1,110 +1,101 @@
----
-name: automica-unity
-description: Hướng dẫn và quy ước phát triển cho dự án Automica Unity.
----
 # Atomic Sandbox Unity — Project Brief
 
 ## Mục tiêu
 
-Ứng dụng Unity mô phỏng các hạt tích điện trong buồng 3D. Người dùng chọn hoặc kéo hạt vào buồng, mô phỏng lực Coulomb, xem đường sức điện trường, chỉnh camera, bật vệt chuyển động, kéo/chọn/xóa hạt và phóng hạt mới.
+Sandbox Unity hiển thị các hạt trong buồng 3D. Hiện có danh mục hạt, kéo/thả/chọn/xóa hạt, mô phỏng Coulomb, vẽ điện trường, camera, panel thông số, phóng hạt và hiển thị photon dạng sóng kèm chấm marker.
 
-## Cây thư mục
+## Cây thư mục hiện tại
 
 ```text
 AtomicSandboxUnity/                         # Git repository
 └── My project/                             # Unity project root
-    ├── pb.md                               # Project brief và snapshot toàn bộ C# scripts
+    ├── pb.md                               # Brief và snapshot toàn bộ C# script
     ├── formular.md                         # Công thức vật lý dạng LaTeX
     ├── Assets/
+    │   ├── InputSystem_Actions.inputactions
+    │   ├── Materials/ParticleMat.mat
+    │   ├── Prefabs/particle.prefab
     │   ├── Resources/
-    │   │   ├── particles.json              # Danh sách và thông số hạt
-    │   │   └── electron.png                # Icon electron
-    │   ├── Scenes/SampleScene.unity         # Scene chính/mẫu
+    │   │   ├── particles.json
+    │   │   ├── avt/                         # Ảnh avatar dùng trên CreativeBar
+    │   │   │   ├── electron.png
+    │   │   │   ├── neutrino.png
+    │   │   │   ├── neutron.png
+    │   │   │   ├── photon.png
+    │   │   │   ├── positron.png
+    │   │   │   └── proton.png
+    │   │   └── Mesh/electron.png            # Texture riêng cho mesh
+    │   ├── Scenes/SampleScene.unity
     │   ├── Scripts/
     │   │   ├── Core/UnitFormatter.cs
-    │   │   ├── Model/
-    │   │   │   ├── Particle.cs
-    │   │   │   └── ParticleCatalog.cs
-    │   │   └── View/
-    │   │       ├── BoxFieldView.cs
-    │   │       ├── ChamberCamera.cs
-    │   │       ├── ElectricFieldView.cs
-    │   │       ├── ParticleInspector.cs
-    │   │       ├── ParticleLauncher.cs
-    │   │       ├── ParticleSelector.cs
-    │   │       ├── ParticleSimulation.cs
-    │   │       ├── ParticleView.cs
-    │   │       ├── PhotonSystem.cs
-    │   │       ├── SimulationChamber.cs
-    │   │       └── DragDrop/ParticleDragDrop.cs
+    │   │   ├── Model/Particle.cs
+    │   │   ├── Model/ParticleCatalog.cs
+    │   │   ├── View/
+    │   │   │   ├── BoxFieldView.cs
+    │   │   │   ├── ChamberCamera.cs
+    │   │   │   ├── ElectricFieldView.cs
+    │   │   │   ├── ParticleInspector.cs
+    │   │   │   ├── ParticleLauncher.cs
+    │   │   │   ├── ParticleSelector.cs
+    │   │   │   ├── ParticleSimulation.cs
+    │   │   │   ├── ParticleView.cs
+    │   │   │   ├── PhotonSystem.cs
+    │   │   │   ├── SimulationChamber.cs
+    │   │   │   └── DragDrop/ParticleDragDrop.cs
+    │   │   └── TutorialInfo/Scripts/        # Readme.cs và Editor/ReadmeEditor.cs
     │   ├── Settings/                        # URP và volume profiles
-    │   ├── TutorialInfo/Scripts/            # Readme.cs và Editor/ReadmeEditor.cs
-    │   ├── UI/                              # CreativeBar.cs, ParametersPanel.cs
-    │   └── UI Toolkit/PanelSettings.asset
-    ├── Packages/manifest.json
-    └── ProjectSettings/                     # Cấu hình Unity
+    │   ├── UI/
+    │   │   ├── CreativeBar.cs
+    │   │   ├── CreativeBar.uss
+    │   │   ├── ParametersPanel.cs
+    │   │   └── ParametersPanel.uss
+    │   └── UI Toolkit/                      # PanelSettings và runtime theme
+    ├── Packages/                            # manifest.json, packages-lock.json
+    └── ProjectSettings/
 ```
 
-## Danh sách script và trách nhiệm
+## Script responsibilities
 
-| File (tính từ `My project/`)                       | Trách nhiệm hiện tại                                                                                                                        |
-| ------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Assets/Scripts/Model/Particle.cs`                   | Giữ dữ liệu hạt gồm `MeshImagePath`, lực, vận tốc, vị trí và trail; cập nhật trạng thái mỗi bước mô phỏng.                    |
-| `Assets/Scripts/Model/ParticleCatalog.cs`            | Đọc danh mục hạt từ `Resources/particles.json`, tìm định nghĩa theo ID.                                                              |
-| `Assets/Scripts/Core/UnitFormatter.cs`               | Định dạng/chuyển đổi đơn vị chiều dài.                                                                                               |
-| `Assets/Scripts/View/ParticleSimulation.cs`          | Tính tương tác Coulomb từng cặp, tích phân chuyển động và xử lý bật lại ở thành buồng.                                       |
-| `Assets/Scripts/View/PhotonSystem.cs`                | Vẽ gói sóng photon và chấm marker vàng luôn hiện khi pause; cập nhật marker theo đầu gói sóng.                                 |
-| `Assets/Scripts/View/ParticleView.cs`                | Đồng bộ model với GameObject, giữ kích thước nhìn thấy và vẽ trail.                                                                 |
-| `Assets/Scripts/View/DragDrop/ParticleDragDrop.cs`   | Kéo thẻ từ UI để tạo hạt; quản lý spawn, di chuyển, xóa và reset danh sách hạt; cung cấp nguồn điện tích cho field view.     |
-| `Assets/Scripts/View/ParticleSelector.cs`            | Hover/chọn hạt, double-click focus, kéo hạt trong buồng, Delete để xóa và vẽ nhãn/focus ring.                                        |
-| `Assets/Scripts/View/ParticleLauncher.cs`            | Phóng hạt theo tia camera khi `LaunchMode` đang bật, dùng vận tốc từ `ParametersPanel`.                                                   |
-| `Assets/Scripts/View/SimulationChamber.cs`           | Kích thước buồng, scale, kiểm tra vùng buồng trên màn hình và vẽ khung 3D.                                                          |
-| `Assets/Scripts/View/ChamberCamera.cs`               | Điều khiển camera tự do và focus/orbit hạt.                                                                                               |
-| `Assets/Scripts/View/ElectricFieldView.cs`           | Trace đường sức Coulomb bắt đầu quanh từng điện tích.                                                                                |
-| `Assets/Scripts/View/BoxFieldView.cs`                | Lấy mẫu trường và điện thế trên lưới trong buồng, vẽ các đoạn đường sức bằng mesh.                                         |
-| `Assets/Scripts/View/ParticleInspector.cs`           | Hiện thông tin hạt đang được focus.                                                                                                      |
-| `Assets/UI/CreativeBar.cs`                           | Dựng thanh danh sách hạt từ JSON, quản lý thẻ và tương tác UI.                                                                       |
-| `Assets/UI/ParametersPanel.cs`                       | Điều khiển pause/reset, speed, nhiệt độ, scale buồng, launch mode và vận tốc bằng ô nhập/slider, field view, box field, trail; hiển thị measurements/composition. |
-| `Assets/TutorialInfo/Scripts/Readme.cs`              | Dữ liệu asset hướng dẫn mặc định của Unity.                                                                                            |
-| `Assets/TutorialInfo/Scripts/Editor/ReadmeEditor.cs` | Inspector editor cho asset Readme mặc định.                                                                                                  |
+| File (tính từ `My project/`) | Trách nhiệm hiện tại |
+|---|---|
+| `Assets/Scripts/Model/Particle.cs` | Dữ liệu particle, lực/vận tốc/vị trí/trail; tránh tính `F/m` với hạt mass bằng 0. |
+| `Assets/Scripts/Model/ParticleCatalog.cs` | Đọc `Resources/particles.json` và tra particle definition. |
+| `Assets/Scripts/Core/UnitFormatter.cs` | Định dạng độ dài theo fm, Å hoặc nm. |
+| `Assets/Scripts/View/ParticleSimulation.cs` | Tính lực Coulomb từng cặp, bước tích phân, phản xạ thành buồng; neutrino bỏ qua phản xạ thành. |
+| `Assets/Scripts/View/ParticleView.cs` | Đồng bộ model với GameObject, giữ particle tối thiểu theo pixel và vẽ trail. |
+| `Assets/Scripts/View/DragDrop/ParticleDragDrop.cs` | Tạo/kéo/xóa/reset hạt; photon/boson được chuyển sang `PhotonSystem`; quản lý particle đang chọn để launch. |
+| `Assets/Scripts/View/ParticleSelector.cs` | Hover/chọn/focus, kéo particle và xóa bằng Delete. |
+| `Assets/Scripts/View/ParticleLauncher.cs` | Phóng particle đã chọn theo tia camera khi Launch Mode ON; neutrino dùng vận tốc riêng 2000. |
+| `Assets/Scripts/View/PhotonSystem.cs` | Vẽ photon wave/path, marker vàng 6 pixel, giới hạn đoạn tia và fade sau khi ra ngoài buồng. |
+| `Assets/Scripts/View/SimulationChamber.cs` | Kích thước/scale buồng, kiểm tra tia screen có giao bounds và vẽ khung buồng. |
+| `Assets/Scripts/View/ChamberCamera.cs` | Camera free/orbit; Space không còn là phím camera. |
+| `Assets/Scripts/View/ElectricFieldView.cs` | Trace đường sức bắt đầu quanh các điện tích. |
+| `Assets/Scripts/View/BoxFieldView.cs` | Lấy mẫu vector điện trường/điện thế trên lưới và vẽ line mesh. |
+| `Assets/Scripts/View/ParticleInspector.cs` | Panel thông tin particle đang focus. |
+| `Assets/UI/CreativeBar.cs` | Tạo thẻ particle từ JSON và load avatar bằng `image`. |
+| `Assets/UI/ParametersPanel.cs` | Speed, pause, launch mode, launch velocity UI, field toggles, trail, scale, measurements và composition. Space bật/tắt Running khi không gõ input. |
+| `Assets/TutorialInfo/Scripts/Readme.cs` | Asset hướng dẫn mặc định Unity. |
+| `Assets/TutorialInfo/Scripts/Editor/ReadmeEditor.cs` | Custom Inspector cho Readme mặc định. |
 
-## Luồng chính
+## Luồng dữ liệu ảnh
 
-```text
-Resources/particles.json ──► ParticleCatalog ──► CreativeBar tạo các thẻ
-                                                   │ kéo thả
-                                                   ▼
-                                         ParticleDragDrop
-                                          ├─ Particle model
-                                          └─ ParticleView/GameObject
-                                                   │
-                    ┌──────────────────────────────┼───────────────────────────┐
-                    ▼                              ▼                           ▼
-         ParticleSimulation               ParticleSelector              Field views
-         Coulomb + chuyển động       chọn/kéo/xóa/focus         ElectricFieldView
-                                                                BoxFieldView
+- JSON `image` là avatar trên CreativeBar; ví dụ `avt/photon` trỏ `Assets/Resources/avt/photon.png`.
+- JSON `meshImage` là texture riêng trên mesh; ví dụ `Mesh/electron` trỏ `Assets/Resources/Mesh/electron.png`.
+- `Resources.Load` nhận path tương đối từ `Assets/Resources` và bỏ phần mở rộng file.
 
-ParametersPanel ──► pause/reset/speed/scale/launch/field/trail
-ChamberCamera + SimulationChamber ──► góc nhìn và biên buồng
-```
+## Điều khiển và thông số hiện tại
 
-## Hành vi và giới hạn được phản ánh trong code
-
-- Mô phỏng lực hiện có là Coulomb với softening; mỗi cặp hạt được tính một lần và áp lực đối nhau theo định luật III Newton.
-- `ElectricFieldView` và `BoxFieldView` dựng hình điện trường/điện thế. Chúng không tự áp dụng lực `qE`; chuyển động nhận lực cặp từ `ParticleSimulation`.
-- Chạm thành buồng được xử lý bằng kẹp vị trí và đảo thành phần vận tốc, không mô phỏng lực va chạm theo thời gian.
-- `ParticleLauncher` đặt vận tốc khởi đầu cho hạt được phóng; lực sau đó do `ParticleSimulation` tính.
-- Trường `image` trong `particles.json` là đường dẫn avatar tương đối bên trong `Assets/Resources`, không gồm đuôi file; `avt/electron` trỏ đến `Assets/Resources/avt/electron.png` và chỉ dùng trên `CreativeBar`.
-- Trường `meshImage` là đường dẫn texture vật thể riêng; `Mesh/electron` trỏ đến `Assets/Resources/Mesh/electron.png`. `ParticleDragDrop` đưa giá trị này vào `Particle.MeshImagePath`, rồi `ParticleView` đặt texture lên renderer của mesh.
-- `Particle` là class dữ liệu thuần; `ParticleView` là component Unity hiển thị nó.
-- Các tham chiếu như prefab, UIDocument, camera, chamber, field views và panel cần được gán đúng trong scene Inspector.
-- Phần snapshot ở cuối được tạo từ 17 file C# đang có trong `Assets`. File C# riêng vẫn là nguồn cần chỉnh sửa; cập nhật lại snapshot sau khi đổi code.
+- Space: bật/tắt thời gian; không dùng để di chuyển camera.
+- Simulation speed: panel khai báo miền `0.00005–2500 as/s`, nhập tối đa 5 chữ số thập phân. PhotonSystem scale chuyển động theo giá trị này.
+- Launch Mode: chọn thẻ trong CreativeBar rồi click trong chamber để phóng. Panel có ô/slider Launch velocity, nhưng `ParticleLauncher` hiện vẫn dùng serialized `launchVelocity`; hai phần này chưa nối với nhau.
+- Photon: chọn photon và launch để `PhotonSystem.Emit`; `PhotonSystem` vẽ marker ngay cả khi pause. `outsideMargin` hiện là 10 Å trong scene.
+- Electron bật khỏi nguyên tử chưa có: chưa có model nguyên tử/liên kết electron hoặc kiểm tra tương tác photon-electron.
 
 ## Mở project
 
-Trong Unity Hub, mở `E:\ExtendProject\AtomicSandboxUnity\My project` — đây là thư mục chứa `Assets`, `Packages` và `ProjectSettings`.
+Trong Unity Hub, mở `E:\ExtendProject\AtomicSandboxUnity\My project` — thư mục chứa `Assets`, `Packages` và `ProjectSettings`.
 
-## Snapshot toàn bộ mã C# hiện tại
+## Snapshot toàn bộ C# scripts
 
 ### `Assets/Scripts/Core/UnitFormatter.cs`
 

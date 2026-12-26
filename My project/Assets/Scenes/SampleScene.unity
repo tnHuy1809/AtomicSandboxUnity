@@ -664,7 +664,7 @@ MonoBehaviour:
   packetLength: 25
   amplitude: 1.5
   outsideMargin: 10
-  trailTime: 0.5
+  trailTime: 2
   width: 0.15
 --- !u!4 &797446126
 Transform:
@@ -854,7 +854,7 @@ MonoBehaviour:
   chamber: {fileID: 1599834789}
   parameters: {fileID: 900000004}
   fieldView: {fileID: 220171836}
-  photons: {fileID: 0}
+  photons: {fileID: 797446125}
 --- !u!114 &900000104
 MonoBehaviour:
   m_ObjectHideFlags: 0
