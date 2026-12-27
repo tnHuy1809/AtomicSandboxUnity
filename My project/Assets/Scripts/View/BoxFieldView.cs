@@ -7,7 +7,7 @@ using UnityEngine.Rendering;
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class BoxFieldView : MonoBehaviour
 {
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] SimulationChamber chamber;
     [SerializeField] Vector3Int resolution = new(12, 12, 12); // đặt Y = 1 để xem lát cắt
     [SerializeField, Range(2, 20)] int segments = 8;

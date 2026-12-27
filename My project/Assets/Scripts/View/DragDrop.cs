@@ -5,7 +5,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using System.Linq;
 
-public class ParticleDragDrop : MonoBehaviour
+public class DragDrop : MonoBehaviour
 {
     [SerializeField] UIDocument document;        // UIDocument của CreativeBar
     [SerializeField] ParticleView prefab;
@@ -25,7 +25,7 @@ public class ParticleDragDrop : MonoBehaviour
     {
         if (!document || !parameters || !chamber)
         {
-            Debug.LogError("ParticleDragDrop cần UIDocument, ParametersPanel và SimulationChamber.", this);
+            Debug.LogError("DragDrop cần UIDocument, ParametersPanel và SimulationChamber.", this);
             enabled = false;
             return;
         }
@@ -82,7 +82,7 @@ public class ParticleDragDrop : MonoBehaviour
 
         if (!prefab)
         {
-            Debug.LogError("ParticleDragDrop chưa được gán ParticleView prefab.", this);
+            Debug.LogError("DragDrop chưa được gán ParticleView prefab.", this);
             return;
         }
 

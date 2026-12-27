@@ -33,7 +33,7 @@ AtomicSandboxUnity/                         # Git repository
     │   │   ├── View/Atom/AtomRealView.cs
 │   │   ├── View/Atom/AtomCloud.cs
 │   │   ├── View/Atom/AtomSceneSwitch.cs
-    │   │   ├── View/Particle/ParticleDragDrop.cs
+    │   │   ├── View/Particle/DragDrop.cs
     │   │   ├── View/Particle/ParticleInspector.cs
     │   │   ├── View/Particle/ParticleLauncher.cs
     │   │   ├── View/Particle/ParticleSelector.cs
@@ -70,7 +70,7 @@ AtomicSandboxUnity/                         # Git repository
 | `Scripts/Model/Orbital.cs` | Lấy mẫu phân phối vị trí electron cho orbital. |
 | `Scripts/View/Particle/ParticleSimulation.cs` | Coulomb, tích phân chuyển động, wall loss; neutrino không bị phản xạ ở thành. |
 | `Scripts/View/Radiation.cs` | Ước lượng phát xạ hãm và bắt electron-proton; tạo hydrogen/photon và ghi năng lượng vào biểu đồ. |
-| `Scripts/View/Particle/ParticleDragDrop.cs` | Tạo/xóa/kéo particle từ slot UI động, cập nhật composition, chọn particle để launch; chuyển boson sang `PhotonSystem`. |
+| `Scripts/View/Particle/DragDrop.cs` | Tạo/xóa/kéo particle từ slot UI động, cập nhật composition, chọn particle để launch; chuyển boson sang `PhotonSystem`. |
 | `Scripts/View/Particle/ParticleView.cs` | Hiển thị particle, giữ kích thước tối thiểu theo pixel, vẽ trail và áp dụng mesh texture. |
 | `Scripts/View/Particle/ParticleLauncher.cs` | Phóng particle đã chọn theo tia camera; dùng launch velocity từ panel, riêng neutrino dùng vận tốc 2000. |
 | `Scripts/View/Particle/ParticleSelector.cs` | Hover/chọn/focus, kéo và xóa particle. |
@@ -904,7 +904,7 @@ public class AtomSceneSwitch : MonoBehaviour
     const string Sandbox = "SampleScene";
     const string AtomScene = "AtomReal";
 
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] ParticleSelector selector;
 
     /// Nguyên tử được chọn, AtomRealView đọc giá trị này.
@@ -964,7 +964,7 @@ using UnityEngine.Rendering;
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class BoxFieldView : MonoBehaviour
 {
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] SimulationChamber chamber;
     [SerializeField] Vector3Int resolution = new(12, 12, 12); // đặt Y = 1 để xem lát cắt
     [SerializeField, Range(2, 20)] int segments = 8;
@@ -1361,7 +1361,7 @@ public class ElectricFieldView : MonoBehaviour
 }
 ```
 
-### `Assets/Scripts/View/Particle/ParticleDragDrop.cs`
+### `Assets/Scripts/View/Particle/DragDrop.cs`
 
 ```csharp
 using System;
@@ -1371,7 +1371,7 @@ using UnityEngine;
 using UnityEngine.UIElements;
 using System.Linq;
 
-public class ParticleDragDrop : MonoBehaviour
+public class DragDrop : MonoBehaviour
 {
     [SerializeField] UIDocument document;        // UIDocument của CreativeBar
     [SerializeField] ParticleView prefab;
@@ -1391,7 +1391,7 @@ public class ParticleDragDrop : MonoBehaviour
     {
         if (!document || !parameters || !chamber)
         {
-            Debug.LogError("ParticleDragDrop cần UIDocument, ParametersPanel và SimulationChamber.", this);
+            Debug.LogError("DragDrop cần UIDocument, ParametersPanel và SimulationChamber.", this);
             enabled = false;
             return;
         }
@@ -1448,7 +1448,7 @@ public class ParticleDragDrop : MonoBehaviour
 
         if (!prefab)
         {
-            Debug.LogError("ParticleDragDrop chưa được gán ParticleView prefab.", this);
+            Debug.LogError("DragDrop chưa được gán ParticleView prefab.", this);
             return;
         }
 
@@ -1765,7 +1765,7 @@ public class ParticleLauncher : MonoBehaviour
 {
     [SerializeField] ParametersPanel panel;
     [SerializeField] SimulationChamber chamber;
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] float spawnDistance = 10f;     // Å
     [SerializeField] float launchVelocity = 20f;    // Å/fs
 
@@ -1802,7 +1802,7 @@ using UnityEngine.UIElements;
 public class ParticleSelector : MonoBehaviour
 {
     [SerializeField] UIDocument document;          // UIDocument của CreativeBar
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] ChamberCamera chamberCamera;
     [SerializeField] float pickRadius = 14f;       // pixel
     [SerializeField] float doubleClickTime = 0.3f; // giây
@@ -1828,7 +1828,7 @@ public class ParticleSelector : MonoBehaviour
     {
         if (!document || !particles || !chamberCamera)
         {
-            Debug.LogError("ParticleSelector cần UIDocument, ParticleDragDrop và ChamberCamera.", this);
+            Debug.LogError("ParticleSelector cần UIDocument, DragDrop và ChamberCamera.", this);
             enabled = false;
             return;
         }
@@ -2037,7 +2037,7 @@ public class ParticleSimulation : MonoBehaviour
     const float Softening = 0.2f;   // Å, tránh lực vô hạn khi hai hạt chạm nhau
     const float MaxStep = 0.0005f;  // fs
 
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] ParametersPanel panel;
     [SerializeField] SimulationChamber chamber;
 
@@ -2421,7 +2421,7 @@ public class Radiation : MonoBehaviour
     const float C = 2997.9f;  // Å/fs
     const float MinEv = 0.1f; // bỏ qua photon quá yếu
 
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] PhotonSystem photons;
     [SerializeField] float bremsBoost = 1e6f;   // 1 = thật
     [SerializeField] float captureBoost = 1e5f; // 1 = thật

@@ -7,7 +7,7 @@ public class ParticleSimulation : MonoBehaviour
     const float Softening = 0.2f;   // Å, tránh lực vô hạn khi hai hạt chạm nhau
     const float MaxStep = 0.0005f;  // fs
 
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] ParametersPanel panel;
     [SerializeField] SimulationChamber chamber;
 

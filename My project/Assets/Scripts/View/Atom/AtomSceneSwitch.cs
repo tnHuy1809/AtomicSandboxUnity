@@ -10,7 +10,7 @@ public class AtomSceneSwitch : MonoBehaviour
     const string Sandbox = "SampleScene";
     const string AtomScene = "AtomReal";
 
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] ParticleSelector selector;
 
     /// Nguyên tử được chọn, AtomRealView đọc giá trị này.

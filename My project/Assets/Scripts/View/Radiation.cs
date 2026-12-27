@@ -6,7 +6,7 @@ public class Radiation : MonoBehaviour
     const float C = 2997.9f;  // Å/fs
     const float MinEv = 0.1f; // bỏ qua photon quá yếu
 
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] PhotonSystem photons;
     [SerializeField] float bremsBoost = 1e6f;   // 1 = thật
     [SerializeField] float captureBoost = 1e5f; // 1 = thật

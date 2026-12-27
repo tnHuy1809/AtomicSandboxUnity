@@ -19,6 +19,7 @@ public class AtomDef
 
     public string symbol, image;
     public float mass, charge;
+    public int protons, neutrons, outerElectrons;
 }
 
 public static class AtomCatalog

@@ -6,7 +6,7 @@ public class ParticleLauncher : MonoBehaviour
 {
     [SerializeField] ParametersPanel panel;
     [SerializeField] SimulationChamber chamber;
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] float spawnDistance = 10f;     // Å
     [SerializeField] float launchVelocity = 20f;    // Å/fs
 

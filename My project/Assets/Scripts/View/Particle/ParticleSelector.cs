@@ -8,7 +8,7 @@ using UnityEngine.UIElements;
 public class ParticleSelector : MonoBehaviour
 {
     [SerializeField] UIDocument document;          // UIDocument của CreativeBar
-    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] DragDrop particles;
     [SerializeField] ChamberCamera chamberCamera;
     [SerializeField] float pickRadius = 14f;       // pixel
     [SerializeField] float doubleClickTime = 0.3f; // giây
@@ -34,7 +34,7 @@ public class ParticleSelector : MonoBehaviour
     {
         if (!document || !particles || !chamberCamera)
         {
-            Debug.LogError("ParticleSelector cần UIDocument, ParticleDragDrop và ChamberCamera.", this);
+            Debug.LogError("ParticleSelector cần UIDocument, DragDrop và ChamberCamera.", this);
             enabled = false;
             return;
         }

@@ -31,6 +31,10 @@ for atom in data["atoms"]:
     atom["mass"] = MASSES[z - 1]
     # đường kính hạt nhân (Å): R ≈ 1,2 fm × A^(1/3); proton ≈ 1,7 fm
     a = round(atom["mass"])
+    outer = max(o["n"] for o in atom["orbitals"])
+    atom["protons"] = z
+    atom["neutrons"] = a - z
+    atom["outerElectrons"] = sum(o["count"] for o in atom["orbitals"] if o["n"] == outer)
     atom["nucleusDiameter"] = 0.000017 if z == 1 else round(0.000024 * a ** (1 / 3), 7)
 
 with open(path, "w", encoding="utf-8") as f:
