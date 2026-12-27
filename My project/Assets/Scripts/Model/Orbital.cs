@@ -79,4 +79,15 @@ public class Orbital
         double f = c[i] > c[i - 1] ? (u - c[i - 1]) / (c[i] - c[i - 1]) : 0;
         return min + (i - 1 + f) * (max - min) / N;
     }
+
+    public double PeakRadius()
+    {
+        double best = 0, peak = 0;
+        for (int i = 1; i <= N; i++)
+        {
+            double r = rMax * i / N, v = r * R(r);
+            if (v * v > best) { best = v * v; peak = r; }
+        }
+        return peak;
+    }
 }

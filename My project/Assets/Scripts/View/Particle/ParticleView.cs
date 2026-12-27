@@ -18,6 +18,14 @@ public class ParticleView : MonoBehaviour
     public void Bind(Particle particle)
     {
         model = particle;
+        string atomId = ParticleCatalog.Find(model.Id)?.atomId;
+        var atom = string.IsNullOrEmpty(atomId) ? null : AtomCatalog.Find(atomId);
+        if (atom != null)
+        {
+            particleRenderer.enabled = false;
+            gameObject.AddComponent<AtomCloud>().Init(model, atom);
+            return;
+        }
         UpdateImage();
     }
 
@@ -88,4 +96,5 @@ public class ParticleView : MonoBehaviour
         trail.positionCount = model.Trail.Count;
         for (int i = 0; i < model.Trail.Count; i++) trail.SetPosition(i, model.Trail[i]);
     }
+    
 }

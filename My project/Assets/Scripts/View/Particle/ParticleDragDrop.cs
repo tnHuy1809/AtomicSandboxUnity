@@ -185,7 +185,8 @@ public class ParticleDragDrop : MonoBehaviour
 
         if (def.family == "boson")
         {
-            photons.Emit(position, velocity, def.energyEv);   // chỉ lấy hướng
+            float energy = id == "photon" ? 1239.842f / parameters.PhotonWavelength : def.energyEv;
+            photons.Emit(position, velocity, energy);
             return;
         }
 

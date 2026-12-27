@@ -14,6 +14,8 @@ public class AtomDef
     public string id;
     public float nucleusDiameter;
     public OrbitalDef[] orbitals;
+
+    public float radius;
 }
 
 public static class AtomCatalog

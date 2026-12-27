@@ -9,6 +9,8 @@ public class ParticleDef
     public float spin, magneticMoment, lifetime;
     public int leptonNumber, baryonNumber;
     public float energyEv;   // chỉ dùng cho photon
+    public float radius;
+    public string atomId;
 }
 
 public static class ParticleCatalog

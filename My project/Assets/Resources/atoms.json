@@ -1,16 +1,6 @@
 {
   "atoms": [
-    { "id": "H", "nucleusDiameter": 0.0000168, "orbitals": [
-      { "n": 1, "l": 0, "m": 0, "count": 1, "zeff": 1.0 }
-    ]},
-    { "id": "He", "nucleusDiameter": 0.0000336, "orbitals": [
-      { "n": 1, "l": 0, "m": 0, "count": 2, "zeff": 1.7 }
-    ]},
-    { "id": "C", "nucleusDiameter": 0.000049, "orbitals": [
-      { "n": 1, "l": 0, "m": 0, "count": 2, "zeff": 5.7 },
-      { "n": 2, "l": 0, "m": 0, "count": 2, "zeff": 3.25 },
-      { "n": 2, "l": 1, "m": 1, "count": 1, "zeff": 3.25 },
-      { "n": 2, "l": 1, "m": -1, "count": 1, "zeff": 3.25 }
-    ]}
+    { "id": "Hydrogen", "radius": 0.529177, "nucleusDiameter": 0.1,
+      "orbitals": [ { "n": 1, "l": 0, "m": 0, "count": 1, "zeff": 1 } ] }
   ]
 }

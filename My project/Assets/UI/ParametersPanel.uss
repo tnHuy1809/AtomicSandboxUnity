@@ -1,42 +1,288 @@
-Label { margin: 0; padding: 0; color: rgb(185,188,194); font-size: 10px; }
-Button { margin: 0; padding: 0 8px; color: rgb(225,226,230); font-size: 10px; background-color: rgba(0,0,0,0); border-width: 1px; border-color: rgb(57,59,64); border-radius: 2px; }
-Button:hover { border-color: rgb(99,103,111); background-color: rgb(25,26,29); }
+/* ================= BASE ELEMENTS ================= */
+Label {
+    margin: 0;
+    padding: 0;
+    color: rgb(180, 188, 200);
+    font-size: 10px;
+}
 
-.side { position: absolute; top: 0; right: 0; width: 240px; background-color: rgb(11,12,15); border-left-width: 1px; border-color: rgb(57,59,64); }
-.head { flex-direction: row; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom-width: 1px; border-color: rgb(57,59,64); }
-.h1 { font-size: 14px; -unity-font-style: bold; color: rgb(245,245,247); }
-.square { width: 24px; height: 22px; padding: 0; }
-.body { flex-grow: 1; padding: 0 10px; }
-.section { margin-top: 8px; padding: 9px; background-color: rgb(19,20,23); border-width: 1px; border-color: rgb(57,59,64); border-radius: 2px; }
-.h2 { font-size: 9px; -unity-font-style: bold; letter-spacing: 1px; color: rgb(157,160,167); margin-bottom: 4px; }
-.row { flex-direction: row; justify-content: space-between; align-items: center; margin-top: 3px; }
-.name { flex-grow: 1; }
-.value { font-size: 11px; color: rgb(245,245,247); -unity-text-align: middle-right; }
-.unit { width: 22px; margin-left: 3px; font-size: 9px; }
-.limit { font-size: 8px; color: rgb(124,127,134); }
+Button {
+    margin: 0;
+    padding: 0 10px;
+    color: rgb(226, 232, 240);
+    font-size: 10px;
+    background-color: rgb(28, 32, 40);
+    border-width: 1px;
+    border-color: rgb(52, 59, 71);
+    border-radius: 4px;
+    transition-duration: 0.15s;
+    transition-property: background-color, border-color, color;
+}
 
-.field { width: 64px; margin: 0; }
-.field .unity-text-input { background-color: rgb(15,16,18); color: rgb(245,245,247); border-color: rgb(57,59,64); -unity-text-align: middle-right; font-size: 11px; }
-.field:focus .unity-text-input { border-color: rgb(143,147,155); }
-.field.invalid .unity-text-input { border-color: rgb(143,147,155); }
-.launch-velocity-control { margin-top: 5px; }
-.launch-velocity-control.unity-disabled { opacity: 0.45; }
-.unity-base-slider { margin: 4px 0 0 0; }
-.unity-base-slider__tracker { background-color: rgb(42,44,48); border-width: 0; }
-.unity-base-slider__dragger { background-color: rgb(166,169,177); border-radius: 5px; border-width: 0; }
+Button:hover {
+    border-color: rgb(100, 116, 139);
+    background-color: rgb(38, 44, 56);
+    color: rgb(255, 255, 255);
+}
 
-.btn { height: 22px; margin-right: 5px; }
-.status { flex-grow: 1; -unity-text-align: middle-right; color: rgb(193,195,200); font-size: 9px; }
-.status.paused { color: rgb(165,168,174); }
-.segments { flex-direction: row; }
-.segment { flex-grow: 1; height: 24px; border-radius: 0; }
-.segment.active { background-color: rgb(34,36,40); border-color: rgb(143,147,155); }
-.state { align-self: flex-end; margin-top: 3px; padding: 1px 6px; border-width: 1px; border-color: rgb(143,147,155); border-radius: 3px; font-size: 9px; }
-.state.positive { border-color: rgb(143,147,155); }
-.state.negative { border-color: rgb(143,147,155); }
+Button:active {
+    background-color: rgb(22, 26, 33);
+}
 
-.tab { display: none; width: 22px; height: 60px; padding: 0; margin-top: 8px; }
-.side--closed { width: 22px; }
-.side--closed > .head, .side--closed > .body { display: none; }
-.side--closed > .tab { display: flex; }
-.btn.active { background-color: rgb(34,36,40); border-color: rgb(143,147,155); }
+/* ================= SIDEBAR PANEL ================= */
+.side {
+    position: absolute;
+    top: 0;
+    right: 0;
+    width: 248px;
+    background-color: rgba(15, 18, 24, 0.96);
+    border-left-width: 1px;
+    border-color: rgb(42, 48, 60);
+}
+
+.head {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    padding: 10px 12px;
+    background-color: rgb(20, 24, 32);
+    border-bottom-width: 1px;
+    border-color: rgb(42, 48, 60);
+}
+
+.h1 {
+    font-size: 13px;
+    -unity-font-style: bold;
+    color: rgb(241, 245, 249);
+    letter-spacing: 0.5px;
+}
+
+.square {
+    width: 24px;
+    height: 24px;
+    padding: 0;
+    border-radius: 4px;
+}
+
+.body {
+    flex-grow: 1;
+    padding: 4px 10px 10px 10px;
+}
+
+/* ================= SECTIONS & LAYOUT ================= */
+.section {
+    margin-top: 8px;
+    padding: 10px;
+    background-color: rgb(21, 25, 33);
+    border-width: 1px;
+    border-color: rgb(38, 44, 56);
+    border-radius: 6px;
+}
+
+.h2 {
+    font-size: 9px;
+    -unity-font-style: bold;
+    letter-spacing: 1.2px;
+    color: rgb(148, 163, 184);
+    margin-bottom: 6px;
+}
+
+.row {
+    flex-direction: row;
+    justify-content: space-between;
+    align-items: center;
+    margin-top: 5px;
+}
+
+.name {
+    flex-grow: 1;
+    color: rgb(203, 213, 225);
+}
+
+.value {
+    font-size: 11px;
+    color: rgb(248, 250, 252);
+    -unity-font-style: bold;
+    -unity-text-align: middle-right;
+}
+
+.unit {
+    width: 24px;
+    margin-left: 4px;
+    font-size: 9px;
+    color: rgb(120, 134, 152);
+}
+
+.limit {
+    font-size: 8px;
+    color: rgb(100, 116, 139);
+}
+
+/* ================= INPUT FIELDS & SLIDERS ================= */
+.field {
+    width: 68px;
+    margin: 0;
+}
+
+.field .unity-text-input {
+    background-color: rgb(12, 14, 19);
+    color: rgb(241, 245, 249);
+    border-width: 1px;
+    border-color: rgb(46, 53, 66);
+    border-radius: 4px;
+    padding: 2px 6px;
+    -unity-text-align: middle-right;
+    font-size: 11px;
+}
+
+.field:hover .unity-text-input {
+    border-color: rgb(71, 85, 105);
+}
+
+.field:focus .unity-text-input {
+    border-color: rgb(96, 165, 250);
+    background-color: rgb(16, 20, 28);
+}
+
+.field.invalid .unity-text-input {
+    border-color: rgb(239, 68, 68);
+    background-color: rgba(239, 68, 68, 0.08);
+    color: rgb(252, 165, 165);
+}
+
+.launch-velocity-control {
+    margin-top: 6px;
+}
+
+.launch-velocity-control.unity-disabled {
+    opacity: 0.4;
+}
+
+.unity-base-slider {
+    margin: 6px 0 2px 0;
+}
+
+.unity-base-slider__tracker {
+    height: 4px;
+    background-color: rgb(38, 44, 56);
+    border-width: 0;
+    border-radius: 2px;
+}
+
+.unity-base-slider__dragger {
+    width: 12px;
+    height: 12px;
+    background-color: rgb(226, 232, 240);
+    border-radius: 6px;
+    border-width: 1px;
+    border-color: rgb(15, 18, 24);
+    margin-top: -4px;
+}
+
+.unity-base-slider__dragger:hover {
+    background-color: rgb(96, 165, 250);
+}
+
+/* ================= BUTTONS, SEGMENTS & STATES ================= */
+.btn {
+    height: 24px;
+    margin-right: 6px;
+}
+
+.btn.active {
+    background-color: rgb(37, 56, 82);
+    border-color: rgb(96, 165, 250);
+    color: rgb(219, 234, 254);
+}
+
+.status {
+    flex-grow: 1;
+    -unity-text-align: middle-right;
+    color: rgb(148, 163, 184);
+    font-size: 9px;
+}
+
+.status.paused {
+    color: rgb(251, 191, 36);
+}
+
+.segments {
+    flex-direction: row;
+}
+
+.segment {
+    flex-grow: 1;
+    height: 24px;
+    border-radius: 0;
+    margin-right: -1px;
+}
+
+.segment:first-child {
+    border-top-left-radius: 4px;
+    border-bottom-left-radius: 4px;
+}
+
+.segment:last-child {
+    border-top-right-radius: 4px;
+    border-bottom-right-radius: 4px;
+    margin-right: 0;
+}
+
+.segment.active {
+    background-color: rgb(37, 56, 82);
+    border-color: rgb(96, 165, 250);
+    color: rgb(219, 234, 254);
+}
+
+.state {
+    align-self: flex-end;
+    margin-top: 4px;
+    padding: 2px 8px;
+    border-width: 1px;
+    border-color: rgb(71, 85, 105);
+    border-radius: 4px;
+    font-size: 9px;
+    color: rgb(203, 213, 225);
+    background-color: rgba(71, 85, 105, 0.15);
+}
+
+.state.positive {
+    border-color: rgb(52, 211, 153);
+    color: rgb(167, 243, 208);
+    background-color: rgba(16, 185, 129, 0.12);
+}
+
+.state.negative {
+    border-color: rgb(248, 113, 113);
+    color: rgb(254, 202, 202);
+    background-color: rgba(239, 68, 68, 0.12);
+}
+
+/* ================= COLLAPSED STATE ================= */
+.tab {
+    display: none;
+    width: 24px;
+    height: 64px;
+    padding: 0;
+    margin-top: 8px;
+    border-top-left-radius: 6px;
+    border-bottom-left-radius: 6px;
+    border-top-right-radius: 0;
+    border-bottom-right-radius: 0;
+    border-right-width: 0;
+}
+
+.side--closed {
+    width: 24px;
+    background-color: rgba(0, 0, 0, 0);
+    border-left-width: 0;
+}
+
+.side--closed > .head,
+.side--closed > .body {
+    display: none;
+}
+
+.side--closed > .tab {
+    display: flex;
+}

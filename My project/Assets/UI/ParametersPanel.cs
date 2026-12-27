@@ -14,8 +14,7 @@ public class ParametersPanel : MonoBehaviour
     [SerializeField] ElectricFieldView fieldView;
 
     [SerializeField] private BoxFieldView boxField;
-
-
+    public float PhotonWavelength { get; private set; } = 500f; // nm
     public static bool PointerOver { get; private set; }
     public static bool Typing { get; private set; }
 
@@ -134,6 +133,20 @@ public class ParametersPanel : MonoBehaviour
         });
         SetLaunchVelocity(LaunchVelocity);
         launchVelocityControl.SetEnabled(false);
+        Label photonInfo = null;
+        void SetWavelength(float nm)
+        {
+            PhotonWavelength = nm;
+            if (photonInfo == null) return;
+            Color color = PhotonSystem.SpectrumColor(nm);
+            color.a = 1f;
+            photonInfo.style.color = color;
+            string band = nm < 380f ? "Tử ngoại / tia X" : nm > 750f ? "Hồng ngoại" : "Nhìn thấy";
+            photonInfo.text = $"● {band} · E = {1239.842f / nm:0.###} eV";
+        }
+        Control(c, "Photon wavelength", "nm", 10f, 2000f, PhotonWavelength, SetWavelength, decimals: 1);
+        photonInfo = Text(c, "", "status");
+        SetWavelength(PhotonWavelength);
 
         //Launch mode button
         Button launch = null;

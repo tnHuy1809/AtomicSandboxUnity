@@ -4,7 +4,7 @@ Tài liệu này tổng hợp các công thức đang được thực thi trong 
 
 ## 1. Lực Coulomb giữa hai hạt
 
-**Nguồn:** `Assets/Scripts/View/ParticleSimulation.cs:33–40`
+**Nguồn:** `Assets/Scripts/View/Particle/ParticleSimulation.cs`
 
 Với hai hạt $a$ và $b$, vector nối từ $b$ đến $a$ là:
 
@@ -47,7 +47,7 @@ $$
 
 ## 2. Gia tốc và cập nhật trạng thái hạt
 
-**Nguồn:** `Assets/Scripts/Model/Particle.cs:26–33`
+**Nguồn:** `Assets/Scripts/Model/Particle.cs`
 
 Gia tốc được suy ra từ định luật II Newton:
 
@@ -75,7 +75,7 @@ $$
 
 ## 3. Điện trường dùng để dựng đường sức
 
-**Nguồn:** `Assets/Scripts/View/ElectricFieldView.cs:56–70`
+**Nguồn:** `Assets/Scripts/View/ElectricFieldView.cs`
 
 Tại điểm $\mathbf{x}$, code cộng đóng góp hướng của từng điện tích:
 
@@ -95,7 +95,7 @@ Code bỏ hằng số Coulomb `k` vì chỉ cần hướng đường sức. Sau 
 
 ## 4. Va chạm với thành buồng
 
-**Nguồn:** `Assets/Scripts/View/ParticleSimulation.cs:47–54`
+**Nguồn:** `Assets/Scripts/View/Particle/ParticleSimulation.cs`
 
 Khi hạt vượt biên theo trục $k$, code kẹp vị trí về mặt thành và đảo thành phần vận tốc theo trục đó. Gọi $c_k$ là tọa độ tâm buồng và $h_k$ là nửa kích thước buồng:
 
@@ -114,3 +114,104 @@ $$
 - `ParticleLauncher` gán vận tốc ban đầu theo hướng tia camera (`ray.direction * launchVelocity`); thao tác này không tạo thêm lực.
 - `Particle.AddForce(f)` chỉ cộng lực vào biến `Force`; nguồn lực hiện được gọi trong `ParticleSimulation` khi tính Coulomb.
 - Không thấy lực hấp dẫn, lực từ, lực cản hay lực tiếp xúc lò xo trong các script dưới `Assets` hiện tại.
+
+## 6. Năng lượng tương đối electron–proton
+
+**Nguồn:** `Assets/Scripts/View/Radiation.cs`
+
+Code chỉ xét electron và proton gần nhất trong phạm vi 10 Å. Với vị trí tương đối $\mathbf r=\mathbf x_e-\mathbf x_p$, vận tốc tương đối $\mathbf v=\mathbf v_e-\mathbf v_p$ và khối lượng giảm:
+
+$$
+\mu=\frac{m_e m_p}{m_e+m_p}
+$$
+
+Động năng tương đối đổi sang eV:
+
+$$
+K_{rel}=\frac{1}{2}\mu\lVert\mathbf v\rVert^2 C_E,
+\qquad C_E=103.64\;\frac{\text{eV}}{\text{u}\cdot(\text{Å/fs})^2}
+$$
+
+Thế năng Coulomb đã softening và năng lượng cơ học tương đối:
+
+$$
+U=-\frac{C_E K_C}{\sqrt{\lVert\mathbf r\rVert^2+\varepsilon^2}},
+\qquad E=K_{rel}+U
+$$
+
+Trong đó $K_C=0.138935\;\text{u·Å}^3/(\text{fs}^2\text{·e}^2)$ và $\varepsilon=0.2\;\text{Å}$. Công thức trong module này giả định cặp electron–proton; nó không tổng quát hóa theo điện tích như lực Coulomb của `ParticleSimulation`.
+
+## 7. Bắt electron và tạo hydrogen
+
+**Nguồn:** `Assets/Scripts/View/Radiation.cs`
+
+Code kiểm tra lúc cặp vừa qua điểm gần nhất bằng $\mathbf r\cdot\mathbf v\ge0$ và $\mathbf r\cdot\mathbf v-\lVert\mathbf v\rVert^2\Delta t<0$, đồng thời yêu cầu $\lVert\mathbf r\rVert<5\;\text{Å}$. Nếu $E\le0$, một lần bắt trạng thái liên kết được thử với xác suất `boundDecayChance` tại sự kiện này.
+
+Nếu năng lượng trước khi tạo hydrogen là $E$, năng lượng phát xạ được ước tính:
+
+$$
+E_\gamma=E+E_R,\qquad E_R=13.6\;\text{eV}
+$$
+
+Chỉ phát photon khi $E_\gamma>0$; nếu không, phần năng lượng được cộng vào bộ đếm `quantumEv`, không phát photon. Trường hợp electron còn tự do ($E>0$), module dùng tiết diện bắt xấp xỉ cho mức $n=1$:
+
+$$
+\sigma=2.105\times10^{-6}\frac{E_R^2}{E(E_R+E)}\;\text{Å}^2,
+\qquad
+b=\frac{\lVert\mathbf r\times\mathbf v\rVert}{\sqrt{2E/(C_E\mu)}}
+$$
+
+Bắt xảy ra khi $\pi b^2<\texttt{captureBoost}\,\sigma$. `captureBoost` là hệ số tăng xác suất hiệu dụng để sự kiện dễ quan sát, nên kết quả không còn là tốc độ bắt vật lý tuyệt đối khi giá trị khác 1.
+
+## 8. Bức xạ hãm (bremsstrahlung)
+
+**Nguồn:** `Assets/Scripts/View/Radiation.cs`
+
+Với electron tự do có $E>0.1\;\text{eV}$, gia tốc Coulomb electron dùng trong ước lượng bức xạ là:
+
+$$
+\mathbf a=\frac{K_C}{m_e(\lVert\mathbf r\rVert^2+\varepsilon^2)^{3/2}}\mathbf r
+$$
+
+Công suất và năng lượng photon trung bình dùng trong xác suất phát:
+
+$$
+P=\frac{2}{3}\frac{K_C\lVert\mathbf a\rVert^2}{c^3}C_E,
+\qquad
+\overline E_\gamma=\frac{E-E_{min}}{\ln(E/E_{min})},
+\qquad E_{min}=0.1\;\text{eV}
+$$
+
+Mỗi bước thử phát photon với xác suất code tính là:
+
+$$
+p=\frac{P\Delta t\,\texttt{bremsBoost}}{\overline E_\gamma}
+$$
+
+Nếu phát, năng lượng photon được lấy theo phân bố log-uniform từ $E_{min}$ đến $E$:
+
+$$
+E_\gamma=E_{min}\left(\frac{E}{E_{min}}\right)^u,
+\qquad u\sim\mathcal U(0,1)
+$$
+
+Code giảm vận tốc tương đối để trừ năng lượng photon khỏi động năng, rồi phát photon theo hướng ngẫu nhiên nằm trong mặt phẳng vuông góc với $\mathbf a$. `bremsBoost` cũng là hệ số tăng sự kiện; khi lớn hơn 1, xác suất mô phỏng không còn biểu diễn trực tiếp suất phát vật lý.
+
+## 9. Quy ước hiển thị photon
+
+**Nguồn:** `Assets/Scripts/View/PhotonSystem.cs`
+
+Code suy ra bước sóng vật lý từ năng lượng photon bằng $hc=12398.42\;\text{eV·Å}$:
+
+$$
+\lambda=\frac{hc}{E_\gamma}\;\text{Å}
+$$
+
+Để gói sóng nhìn rõ trong scene, bước sóng dùng để vẽ được scale và giới hạn riêng:
+
+$$
+\lambda_{drawn}=\operatorname{clamp}(\lambda\cdot s,0.5,50)\;\text{Å},
+\qquad s=\texttt{waveScale}
+$$
+
+Màu marker và sóng được chọn từ bước sóng vật lý đổi sang nm, không phải từ $\lambda_{drawn}$. Photon di chuyển với $c=2997.92458\;\text{Å/fs}$ theo thời gian mô phỏng. Gói sóng có chiều dài tối thiểu `packetLength` và được kéo dài tới ít nhất ba bước sóng vẽ; sau khi ra khỏi buồng, vệt giữ trong `trailTime` giây thực.
