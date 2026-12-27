@@ -32,12 +32,6 @@ public class DragDrop : MonoBehaviour
 
         var root = document.rootVisualElement;
         root.RegisterCallback<PointerDownEvent>(OnRootDown, TrickleDown.TrickleDown);
-        // root.RegisterCallback<PointerMoveEvent>(OnMove, TrickleDown.TrickleDown);
-        // root.RegisterCallback<PointerUpEvent>(OnUp, TrickleDown.TrickleDown);
-        // root.RegisterCallback<PointerCaptureOutEvent>(e =>
-        // {
-        //     if (e.target == activeSlot) Cancel();
-        // });
 
         parameters.ResetClicked += Clear;
         if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
@@ -198,9 +192,22 @@ public class DragDrop : MonoBehaviour
 
     void UpdateComposition()
     {
-        int Count(string id) => Particles.FindAll(x => x.Id == id).Count;
+        int p = 0, n = 0, e = 0;
+        foreach (var x in Particles)
+        {
+            var atom = AtomCatalog.Find(x.Id);
+            if (atom != null)
+            {
+                p += atom.protons;
+                n += atom.neutrons;
+                e += atom.orbitals.Sum(o => o.count);
+            }
+            else if (x.Id == "proton") p++;
+            else if (x.Id == "neutron") n++;
+            else if (x.Id == "electron") e++;
+        }
         int q = Mathf.RoundToInt(Particles.Sum(x => x.Charge));
-        parameters.SetComposition(Particles.Count, Count("proton"), Count("neutron"), Count("electron"), q);
+        parameters.SetComposition(Particles.Count, p, n, e, q);
     }
     
     public void Spawn(string id, Vector3 position, Vector3 velocity)
