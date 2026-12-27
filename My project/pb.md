@@ -18,9 +18,10 @@ AtomicSandboxUnity/                         # Git repository
     │   ├── Resources/
     │   │   ├── atoms.json
     │   │   ├── particles.json
+│   │   ├── color.json                 # Màu theo tên nguyên tố
     │   │   ├── avt/                         # Avatar hiển thị trên CreativeBar
     │   │   ├── Mesh/electron.png            # Texture mesh riêng
-    │   │   └── Shader/AtomDot.shader
+│   │   └── Shader/                      # AtomDot.shader, AtomShell.shader
     │   ├── Scenes/AtomReal.unity
     │   ├── Scenes/SampleScene.unity
     │   ├── Scripts/
@@ -31,6 +32,7 @@ AtomicSandboxUnity/                         # Git repository
     │   │   ├── Model/ParticleCatalog.cs
     │   │   ├── View/Atom/AtomRealView.cs
 │   │   ├── View/Atom/AtomCloud.cs
+│   │   ├── View/Atom/AtomSceneSwitch.cs
     │   │   ├── View/Particle/ParticleDragDrop.cs
     │   │   ├── View/Particle/ParticleInspector.cs
     │   │   ├── View/Particle/ParticleLauncher.cs
@@ -63,22 +65,23 @@ AtomicSandboxUnity/                         # Git repository
 | File | Vai trò hiện tại |
 |---|---|
 | `Scripts/Model/Particle.cs` | Dữ liệu particle, lực, vận tốc, vị trí, trail; bỏ cập nhật gia tốc nếu mass bằng 0. |
-| `Scripts/Model/ParticleCatalog.cs` | Đọc `Resources/particles.json`. |
-| `Scripts/Model/AtomCatalog.cs` | Đọc `Resources/atoms.json`. |
+| `Scripts/Model/ParticleCatalog.cs` | Đọc `Resources/particles.json`, tra particle theo ID hoặc nguyên tử theo `atomId`. |
+| `Scripts/Model/AtomCatalog.cs` | Đọc và cache danh sách nguyên tử từ `Resources/atoms.json`. |
 | `Scripts/Model/Orbital.cs` | Lấy mẫu phân phối vị trí electron cho orbital. |
 | `Scripts/View/Particle/ParticleSimulation.cs` | Coulomb, tích phân chuyển động, wall loss; neutrino không bị phản xạ ở thành. |
 | `Scripts/View/Radiation.cs` | Ước lượng phát xạ hãm và bắt electron-proton; tạo hydrogen/photon và ghi năng lượng vào biểu đồ. |
-| `Scripts/View/Particle/ParticleDragDrop.cs` | Tạo/xóa/kéo particle, cập nhật composition, chọn particle để launch; chuyển boson sang `PhotonSystem`. |
+| `Scripts/View/Particle/ParticleDragDrop.cs` | Tạo/xóa/kéo particle từ slot UI động, cập nhật composition, chọn particle để launch; chuyển boson sang `PhotonSystem`. |
 | `Scripts/View/Particle/ParticleView.cs` | Hiển thị particle, giữ kích thước tối thiểu theo pixel, vẽ trail và áp dụng mesh texture. |
 | `Scripts/View/Particle/ParticleLauncher.cs` | Phóng particle đã chọn theo tia camera; dùng launch velocity từ panel, riêng neutrino dùng vận tốc 2000. |
 | `Scripts/View/Particle/ParticleSelector.cs` | Hover/chọn/focus, kéo và xóa particle. |
 | `Scripts/View/Particle/ParticleInspector.cs` | Thông tin particle đang focus. |
 | `Scripts/View/PhotonSystem.cs` | Tính bước sóng photon từ `hc/E`, tô màu phổ gần đúng, vẽ gói sóng và cho photon di chuyển theo thời gian mô phỏng. |
 | `Scripts/View/Atom/AtomRealView.cs`, `AtomCloud.cs` | Hai cách hiển thị electron cloud Monte Carlo; AtomRealView có orbital filter/lát cắt, AtomCloud gắn cloud vào nguyên tử trong sandbox. |
+| `Scripts/View/Atom/AtomSceneSwitch.cs` | Chuyển sang AtomReal khi bấm 1 trên nguyên tử được chọn; lưu hạt và camera để khôi phục sandbox khi quay lại. |
 | `Scripts/View/ChamberCamera.cs` | Free camera/orbit; điều khiển camera không bị giới hạn trong chamber. |
 | `Scripts/View/SimulationChamber.cs` | Kích thước, scale, kiểm tra tia screen-bound và khung buồng. |
 | `Scripts/View/ElectricFieldView.cs`, `BoxFieldView.cs` | Hai cách hiển thị đường sức/trường điện. |
-| `Assets/UI/CreativeBar.cs`, `EnergyChart.cs`, `ParametersPanel.cs` | Danh mục avatar, biểu đồ năng lượng, control panel và trạng thái mô phỏng. |
+| `Assets/UI/CreativeBar.cs`, `EnergyChart.cs`, `ParametersPanel.cs` | Tab Atom đọc `atoms.json` và ghép `atomId` với particle definition; các UI còn lại hiển thị danh mục, biểu đồ năng lượng và tham số. |
 | `Assets/TutorialInfo/Scripts/Readme.cs`, `Editor/ReadmeEditor.cs` | Scripts thông tin và custom Inspector mẫu đi kèm Unity. |
 
 ## Dữ liệu ảnh
@@ -101,7 +104,154 @@ Trong Unity Hub, mở `E:\ExtendProject\AtomicSandboxUnity\My project` — thư 
 
 ## Snapshot toàn bộ C# scripts
 
-Các khối sau được đồng bộ tự động từ tất cả **24 file `.cs`** đang có dưới `Assets`, gồm Scripts, UI và TutorialInfo. Chỉnh sửa file nguồn rồi làm mới snapshot này.
+Các khối sau được đồng bộ tự động từ tất cả **26 file `.cs`** đang có dưới `Assets`, gồm Scripts, UI và TutorialInfo. Chỉnh sửa file nguồn rồi làm mới snapshot này.
+
+### `Assets/Catalog/AtomCatalog.cs`
+
+```csharp
+using System;
+using UnityEngine;
+
+[Serializable]
+public class OrbitalDef
+{
+    public int n, l, m, count;
+    public float zeff;
+}
+
+[Serializable]
+public class AtomDef
+{
+    public string id;
+    public float nucleusDiameter;
+    public OrbitalDef[] orbitals;
+
+    public float radius;
+
+    public string symbol, image;
+    public float mass, charge;
+}
+
+public static class AtomCatalog
+{
+    [Serializable] class List { public AtomDef[] atoms; }
+    static AtomDef[] all;
+
+    public static AtomDef[] All()
+    {
+        all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("atoms").text).atoms;
+        return all;
+    }
+
+    public static AtomDef Find(string id) => Array.Find(All(), a => a.id == id);
+}
+```
+
+### `Assets/Catalog/AtomColorCatalog.cs`
+
+```csharp
+using System;
+using System.Collections.Generic;
+using UnityEngine;
+
+[Serializable]
+public class AtomColorEntry
+{
+    public string id;
+    public string hex;
+}
+
+[Serializable]
+public class AtomColorFile
+{
+    public AtomColorEntry[] colors;
+}
+
+public static class AtomColorCatalog
+{
+    static Dictionary<string, Color> colors;
+
+    public static Color Get(string elementId)
+    {
+        Load();
+
+        if (colors.TryGetValue(elementId, out Color color))
+            return color;
+
+        Debug.LogWarning($"No color mapping found for atom '{elementId}'. Using fallback color.");
+        return new Color(0.2f, 0.75f, 1f);
+    }
+
+    static void Load()
+    {
+        if (colors != null) return;
+
+        colors = new Dictionary<string, Color>(StringComparer.OrdinalIgnoreCase);
+        TextAsset file = Resources.Load<TextAsset>("color");
+        if (file == null)
+        {
+            Debug.LogError("Missing Resources/color.json.");
+            return;
+        }
+
+        AtomColorFile data = JsonUtility.FromJson<AtomColorFile>(file.text);
+        if (data?.colors == null) return;
+
+        foreach (AtomColorEntry entry in data.colors)
+        {
+            if (string.IsNullOrWhiteSpace(entry.id) ||
+                !ColorUtility.TryParseHtmlString(entry.hex, out Color parsed))
+            {
+                Debug.LogWarning($"Invalid atom color mapping for '{entry.id}'.");
+                continue;
+            }
+
+            colors[entry.id] = parsed;
+        }
+    }
+}
+```
+
+### `Assets/Catalog/ParticleCatalog.cs`
+
+```csharp
+using System;
+using UnityEngine;
+
+[Serializable]
+public class ParticleDef
+{
+    public string id, label, image, meshImage, family;
+    public float mass, charge, displayDiameter, chargeRadiusFm;
+    public float spin, magneticMoment, lifetime;
+    public int leptonNumber, baryonNumber;
+    public float energyEv;   // chỉ dùng cho photon
+    public float radius;
+    public string atomId;
+}
+
+public static class ParticleCatalog
+{
+    [Serializable] class List { public ParticleDef[] particles; }
+    static ParticleDef[] all;
+
+    public static ParticleDef Find(string id)
+    {
+        all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("particles").text).particles;
+        var def = Array.Find(all, p => p.id == id);
+        if (def != null) return def;
+
+        var atom = AtomCatalog.Find(id);   // nguyên tử lấy thẳng từ atoms.json
+        if (atom == null) return null;
+        return new ParticleDef
+        {
+            id = atom.id, atomId = atom.id, label = atom.symbol, image = atom.image,
+            family = "atom", mass = atom.mass, charge = atom.charge,
+            displayDiameter = 2f * atom.radius
+        };
+    }
+}
+```
 
 ### `Assets/Scripts/Core/UnitFormatter.cs`
 
@@ -126,39 +276,6 @@ namespace Automica.Core
             return (angstrom / 10).ToString("0.##", c) + " nm";
         }
     }
-}
-```
-
-### `Assets/Scripts/Model/AtomCatalog.cs`
-
-```csharp
-using System;
-using UnityEngine;
-
-[Serializable]
-public class OrbitalDef
-{
-    public int n, l, m, count;
-    public float zeff;
-}
-
-[Serializable]
-public class AtomDef
-{
-    public string id;
-    public float nucleusDiameter;
-    public OrbitalDef[] orbitals;
-
-    public float radius;
-}
-
-public static class AtomCatalog
-{
-    [Serializable] class List { public AtomDef[] atoms; }
-
-    public static AtomDef Find(string id) => Array.Find(
-        JsonUtility.FromJson<List>(Resources.Load<TextAsset>("atoms").text).atoms,
-        a => a.id == id);
 }
 ```
 
@@ -313,37 +430,6 @@ public class Particle
 }
 ```
 
-### `Assets/Scripts/Model/ParticleCatalog.cs`
-
-```csharp
-using System;
-using UnityEngine;
-
-[Serializable]
-public class ParticleDef
-{
-    public string id, label, image, meshImage, family;
-    public float mass, charge, displayDiameter, chargeRadiusFm;
-    public float spin, magneticMoment, lifetime;
-    public int leptonNumber, baryonNumber;
-    public float energyEv;   // chỉ dùng cho photon
-    public float radius;
-    public string atomId;
-}
-
-public static class ParticleCatalog
-{
-    [Serializable] class List { public ParticleDef[] particles; }
-    static ParticleDef[] all;
-
-    public static ParticleDef Find(string id)
-    {
-        all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("particles").text).particles;
-        return Array.Find(all, p => p.id == id);
-    }
-}
-```
-
 ### `Assets/Scripts/View/Atom/AtomCloud.cs`
 
 ```csharp
@@ -368,6 +454,10 @@ public class AtomCloud : MonoBehaviour
     Particle model;
     AtomDef atom;
     ParticleSystem ps;
+    GameObject boundaryObject;
+    Renderer boundaryRenderer;
+    Material boundaryMaterial;
+    MaterialPropertyBlock boundaryProperties;
     int n, l, m;            // trạng thái kích thích (nguyên tử 1 electron)
     float scale = 1f;
 
@@ -387,6 +477,33 @@ public class AtomCloud : MonoBehaviour
         }
         Build();
 
+        if (atom.radius > 0f)
+        {
+            boundaryObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            boundaryObject.name = $"{atom.id}Boundary";
+            var collider = boundaryObject.GetComponent<Collider>();
+            if (collider) Destroy(collider);
+
+            boundaryRenderer = boundaryObject.GetComponent<Renderer>();
+            Shader shader = Shader.Find("Atom/Shell");
+            if (shader)
+            {
+                boundaryMaterial = new Material(shader) { renderQueue = 3001 };
+                boundaryRenderer.sharedMaterial = boundaryMaterial;
+                boundaryProperties = new MaterialPropertyBlock();
+                Color shellColor = AtomColorCatalog.Get(atom.id);
+                shellColor.a = 0.1f;
+                boundaryProperties.SetColor("_Color", shellColor);
+                boundaryRenderer.SetPropertyBlock(boundaryProperties);
+            }
+            else
+            {
+                Debug.LogError("Shader 'Atom/Shell' was not found.", this);
+                Destroy(boundaryObject);
+                boundaryObject = null;
+            }
+        }
+
         var go = new GameObject("AtomCloud");
         ps = go.AddComponent<ParticleSystem>();
         var main = ps.main;
@@ -397,6 +514,7 @@ public class AtomCloud : MonoBehaviour
 
         if (!material) material = new Material(Shader.Find("Atom/Dot"));
         go.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
+        Debug.Log($"Created atom cloud for '{atom.id}' with {electrons.Count} electron(s).", this);
     }
 
     void Build()
@@ -420,9 +538,7 @@ public class AtomCloud : MonoBehaviour
     void Add(int qn, int ql, int qm, int count, float zeff)
     {
         var orbital = new Orbital(qn, ql, qm, zeff);
-        Color color = qn == 1 ? Color.yellow
-                    : ql == 0 ? Color.green
-                    : new Color(0.35f, 0.8f, 1f);
+        Color color = AtomColorCatalog.Get(atom.id);
         for (int i = 0; i < count; i++) electrons.Add((orbital, color));
     }
 
@@ -433,6 +549,12 @@ public class AtomCloud : MonoBehaviour
         if (model.N != n || model.L != l || model.M != m) Build();
 
         Vector3 center = model.Position;
+        if (boundaryObject)
+        {
+            boundaryObject.transform.position = center;
+            boundaryObject.transform.localScale = Vector3.one * (atom.radius * 2f);
+        }
+
         float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward),
                                 cam.nearClipPlane);
         float pixel = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / cam.pixelHeight;
@@ -468,6 +590,8 @@ public class AtomCloud : MonoBehaviour
     void OnDestroy()
     {
         if (ps) Destroy(ps.gameObject);
+        if (boundaryObject) Destroy(boundaryObject);
+        if (boundaryMaterial) Destroy(boundaryMaterial);
     }
 }
 ```
@@ -500,13 +624,15 @@ public class AtomRealView : MonoBehaviour
 
 
 
-    bool showShells = true;
-    readonly List<(LineRenderer line, float radius)> shells = new();
     readonly bool[] positive = new bool[Count];
     readonly List<string> names = new() { "Tất cả" };
     readonly List<string> orbitalOf = new(); // tên orbital của từng electron
     int view;
     bool slice;
+    Vector2 orbitalScroll;
+
+    Texture2D panelTexture, cardTexture, selectedTexture, accentTexture;
+    GUIStyle titleStyle, textStyle, mutedStyle, sectionStyle, orbitalStyle;
 
     AtomDef atom;
     ParticleSystem ps;
@@ -517,6 +643,8 @@ public class AtomRealView : MonoBehaviour
 
     void Start()
     {
+
+        elementId = AtomSceneSwitch.AtomId ?? elementId;
         atom = AtomCatalog.Find(elementId);
         if (atom == null)
         {
@@ -528,10 +656,7 @@ public class AtomRealView : MonoBehaviour
         foreach (var o in atom.orbitals)
         {
             var orbital = new Orbital(o.n, o.l, o.m, o.zeff);
-            Color color = o.n == 1 ? Color.yellow
-                        : o.l == 0 ? Color.green
-                        : new Color(0.35f, 0.8f, 1f);
-            if (!shells.Exists(s => s.line.startColor == color)) AddShell(orbital, color);
+            Color color = AtomColorCatalog.Get(atom.id);
             string name = o.n + "spdf".Substring(o.l, 1);
             if (o.l == 1) name += o.m == 1 ? "x" : o.m == -1 ? "z" : "y";
             names.Add(name);
@@ -568,6 +693,11 @@ public class AtomRealView : MonoBehaviour
 
     void Update()
     {
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        {
+            AtomSceneSwitch.Back();
+            return;
+        }
         if (electrons.Count == 0) return;
         var mouse = Mouse.current;
         var keys = Keyboard.current;
@@ -626,50 +756,199 @@ public class AtomRealView : MonoBehaviour
         ps.SetParticles(dots, used);
 
         nucleus.localScale = Vector3.one * (atom.nucleusDiameter * scale);
-        foreach (var (line, radius) in shells)
-        {
-            line.enabled = showShells;
-            for (int i = 0; i < 128; i++)
-            {
-                float a = i * 2f * Mathf.PI / 128;
-                line.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a)) * (radius * scale));
-            }
-        }
     }
 
     void OnGUI()
     {
         if (atom == null) return;
-        float height = 2f * CamDistance * Mathf.Tan(30f * Mathf.Deg2Rad) / scale; // Å
-        float pixels = atom.nucleusDiameter / height * Screen.height;
-        GUI.Label(new Rect(12, 96, 200, 20), $"Số chấm: {dotCount:N0}");
-        float t = GUI.HorizontalSlider(new Rect(12, 118, 220, 20),
+        EnsurePanelStyles();
+
+        float width = Mathf.Min(340f, Screen.width - 32f);
+        float gridContentHeight = Mathf.Ceil(names.Count / 3f) * 30f;
+        float gridHeight = Mathf.Min(gridContentHeight, 150f);
+        float panelHeight = 284f + gridHeight;
+        var panel = new Rect(16f, 16f, width, Mathf.Min(panelHeight, Screen.height - 32f));
+        GUI.DrawTexture(panel, panelTexture);
+
+        float x = panel.x + 18f;
+        float contentWidth = panel.width - 36f;
+        float y = panel.y + 16f;
+        GUI.DrawTexture(new Rect(x, y + 2f, 4f, 26f), accentTexture);
+        GUI.Label(new Rect(x + 13f, y, contentWidth - 13f, 26f), "ATOM VIEW", titleStyle);
+        GUI.Label(new Rect(x + 13f, y + 27f, contentWidth - 13f, 20f), atom.id, mutedStyle);
+
+        y += 58f;
+        GUI.DrawTexture(new Rect(x, y, contentWidth, 1f), accentTexture);
+        y += 14f;
+
+        GUI.Label(new Rect(x, y, contentWidth, 20f), "ELECTRON CLOUD", sectionStyle);
+        y += 24f;
+        GUI.Label(new Rect(x, y, contentWidth, 20f), $"Visible samples     {dotCount:N0}", textStyle);
+        y += 22f;
+        float t = GUI.HorizontalSlider(new Rect(x, y, contentWidth, 18f),
             Mathf.Log10(dotCount), 0f, Mathf.Log10(Count));
         dotCount = Mathf.Clamp(Mathf.RoundToInt(Mathf.Pow(10f, t)), 1, Count);
-        showShells = GUI.Toggle(new Rect(12, 142, 250, 20), showShells, " Hiện vỏ (90% xác suất)");
-        int chosen = GUI.SelectionGrid(new Rect(12, 168, 360, 22), view, names.ToArray(), names.Count);
+        y += 20f;
+        GUI.Label(new Rect(x, y, contentWidth, 18f), "1 sample                                      300,000 samples", mutedStyle);
+
+        y += 27f;
+        GUI.Label(new Rect(x, y, contentWidth, 20f), "ORBITAL FILTER", sectionStyle);
+        y += 25f;
+        var gridRect = new Rect(x, y, contentWidth, gridHeight);
+        orbitalScroll = GUI.BeginScrollView(
+            gridRect,
+            orbitalScroll,
+            new Rect(0f, 0f, contentWidth - 18f, gridContentHeight),
+            false,
+            true);
+        int chosen = GUI.SelectionGrid(
+            new Rect(0f, 0f, contentWidth - 18f, gridContentHeight),
+            view,
+            names.ToArray(),
+            3,
+            orbitalStyle);
+        GUI.EndScrollView();
         if (chosen != view)
         {
             view = chosen;
             for (int i = 0; i < Count; i++) born[i] = -100f;
         }
-        slice = GUI.Toggle(new Rect(12, 196, 250, 20), slice, " Xem lát cắt");
+
+        y += gridHeight + 10f;
+        slice = GUI.Toggle(new Rect(x, y, contentWidth, 26f), slice, "Show cross-section", textStyle);
+        y += 35f;
+        GUI.DrawTexture(new Rect(x, y, contentWidth, 1f), accentTexture);
+        GUI.Label(new Rect(x, y + 9f, contentWidth, 22f), "ESC   Return to sandbox", mutedStyle);
     }
 
-    void AddShell(Orbital orbital, Color color)
+    void EnsurePanelStyles()
     {
-        var r = new float[5000];
-        for (int i = 0; i < r.Length; i++) r[i] = orbital.Sample(out _).magnitude;
-        System.Array.Sort(r);
+        if (panelTexture) return;
 
-        var line = new GameObject("Shell").AddComponent<LineRenderer>();
-        line.material = new Material(Shader.Find("Sprites/Default"));
-        line.startColor = line.endColor = color;
-        line.widthMultiplier = 0.03f;
-        line.loop = true;
-        line.positionCount = 128;
-        shells.Add((line, r[(int)(r.Length * 0.9f)]));
+        panelTexture = MakeTexture(new Color(0.025f, 0.045f, 0.065f, 0.94f));
+        cardTexture = MakeTexture(new Color(0.075f, 0.11f, 0.14f, 1f));
+        selectedTexture = MakeTexture(new Color(0.04f, 0.42f, 0.58f, 1f));
+        accentTexture = MakeTexture(new Color(0.2f, 0.75f, 1f, 1f));
+
+        titleStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 18,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        titleStyle.normal.textColor = Color.white;
+
+        textStyle = new GUIStyle(GUI.skin.label) { fontSize = 13 };
+        textStyle.normal.textColor = new Color(0.88f, 0.93f, 0.96f);
+
+        mutedStyle = new GUIStyle(GUI.skin.label) { fontSize = 12 };
+        mutedStyle.normal.textColor = new Color(0.55f, 0.68f, 0.75f);
+
+        sectionStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        sectionStyle.normal.textColor = new Color(0.35f, 0.8f, 1f);
+
+        orbitalStyle = new GUIStyle(GUI.skin.button)
+        {
+            fontSize = 12,
+            fixedHeight = 27f,
+            alignment = TextAnchor.MiddleCenter
+        };
+        orbitalStyle.normal.background = cardTexture;
+        orbitalStyle.normal.textColor = new Color(0.82f, 0.89f, 0.93f);
+        orbitalStyle.hover.background = selectedTexture;
+        orbitalStyle.active.background = selectedTexture;
+        orbitalStyle.onNormal.background = selectedTexture;
+        orbitalStyle.onNormal.textColor = Color.white;
+        orbitalStyle.onHover.background = selectedTexture;
+        orbitalStyle.onHover.textColor = Color.white;
     }
+
+    static Texture2D MakeTexture(Color color)
+    {
+        var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+        {
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        texture.SetPixel(0, 0, color);
+        texture.Apply();
+        return texture;
+    }
+
+    void OnDestroy()
+    {
+        if (panelTexture) Destroy(panelTexture);
+        if (cardTexture) Destroy(cardTexture);
+        if (selectedTexture) Destroy(selectedTexture);
+        if (accentTexture) Destroy(accentTexture);
+    }
+}
+```
+
+### `Assets/Scripts/View/Atom/AtomSceneSwitch.cs`
+
+```csharp
+using System.Collections.Generic;
+using Automica.View;
+using UnityEngine;
+using UnityEngine.InputSystem;
+using UnityEngine.SceneManagement;
+
+/// Gắn vào một GameObject trong SampleScene.
+public class AtomSceneSwitch : MonoBehaviour
+{
+    const string Sandbox = "SampleScene";
+    const string AtomScene = "AtomReal";
+
+    [SerializeField] ParticleDragDrop particles;
+    [SerializeField] ParticleSelector selector;
+
+    /// Nguyên tử được chọn, AtomRealView đọc giá trị này.
+    public static string AtomId { get; private set; }
+
+    // Lưu tạm các hạt khi rời sandbox
+    static readonly List<(string id, Vector3 position, Vector3 velocity, int n, int l, int m)> saved = new();
+
+    void Start()
+    {
+        foreach (var s in saved)
+        {
+            if (ParticleCatalog.Find(s.id) == null) continue;
+            particles.Spawn(s.id, s.position, s.velocity);
+            var p = particles.Particles[^1];
+            p.N = s.n; p.L = s.l; p.M = s.m;
+        }
+        saved.Clear();
+    }
+
+    void Update()
+    {
+        var keys = Keyboard.current;
+        if (keys == null || ParametersPanel.Typing) return;
+        if (!keys.digit1Key.wasPressedThisFrame && !keys.numpad1Key.wasPressedThisFrame) return;
+
+        ParticleView view = selector.Selected;
+        if (!view) return;
+        string atomId = ParticleCatalog.Find(view.Model.Id)?.atomId;
+        if (string.IsNullOrEmpty(atomId)) return;   // không phải nguyên tử
+
+        AtomId = atomId;
+        saved.Clear();
+        foreach (var p in particles.Particles)
+            saved.Add((p.Id, p.Position, p.Velocity, p.N, p.L, p.M));
+
+        var chamberCamera = FindFirstObjectByType<ChamberCamera>();
+        if (chamberCamera) chamberCamera.SavePose();
+        else Debug.LogWarning("Could not save the sandbox camera pose before loading AtomReal.", this);
+
+        SceneManager.LoadScene(AtomScene);
+    }
+
+    public static void Back() => SceneManager.LoadScene(Sandbox);
 }
 ```
 
@@ -850,8 +1129,20 @@ namespace Automica.View
             transform.SetPositionAndRotation(pivot - rot * Vector3.forward * distance, rot);
         }
 
+        static (Vector3 position, float yaw, float pitch)? savedPose;
+
+        public void SavePose() => savedPose = (transform.position, yaw, pitch);
+
         void Start()
         {
+            if (savedPose is { } pose)
+            {
+                yaw = pose.yaw;
+                pitch = pose.pitch;
+                transform.SetPositionAndRotation(pose.position, Quaternion.Euler(pitch, yaw, 0f));
+                savedPose = null;
+                return;
+            }
             transform.position = chamber.transform.position
                 + new Vector3(0f, 0f, -chamber.MaxSide * 2f);
             transform.rotation = Quaternion.identity;
@@ -1093,7 +1384,6 @@ public class ParticleDragDrop : MonoBehaviour
     public IReadOnlyList<ParticleView> Views => views;
 
     readonly List<ParticleView> views = new();
-    readonly List<VisualElement> slots = new();
     VisualElement activeSlot;
     ParticleView ghost;
 
@@ -1106,22 +1396,33 @@ public class ParticleDragDrop : MonoBehaviour
             return;
         }
 
-        document.rootVisualElement.Query<VisualElement>().ForEach(element =>
-        {
-            if (string.IsNullOrEmpty(element.name)
-                || !element.name.EndsWith("-slot", StringComparison.Ordinal)) return;
-
-            slots.Add(element);
-            element.RegisterCallback<PointerDownEvent>(e => OnDown(element, e));
-            element.RegisterCallback<PointerMoveEvent>(OnMove);
-            element.RegisterCallback<PointerUpEvent>(OnUp);
-            element.RegisterCallback<PointerCaptureOutEvent>(_ => Cancel());
-        });
-        if (slots.Count == 0) { Debug.LogError("Không tìm thấy particle slot"); return; }
+        var root = document.rootVisualElement;
+        root.RegisterCallback<PointerDownEvent>(OnRootDown, TrickleDown.TrickleDown);
+        // root.RegisterCallback<PointerMoveEvent>(OnMove, TrickleDown.TrickleDown);
+        // root.RegisterCallback<PointerUpEvent>(OnUp, TrickleDown.TrickleDown);
+        // root.RegisterCallback<PointerCaptureOutEvent>(e =>
+        // {
+        //     if (e.target == activeSlot) Cancel();
+        // });
 
         parameters.ResetClicked += Clear;
         if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
         fieldView.Source = () => Particles.Select(p => (p.Position, p.Charge));
+    }
+
+    void OnRootDown(PointerDownEvent e)
+    {
+        var element = e.target as VisualElement;
+        while (element != null && element != document.rootVisualElement)
+        {
+            if (!string.IsNullOrEmpty(element.name)
+                && element.name.EndsWith("-slot", StringComparison.Ordinal))
+            {
+                OnDown(element, e);
+                return;
+            }
+            element = element.parent;
+        }
     }
 
     void OnDestroy()
@@ -1133,6 +1434,7 @@ public class ParticleDragDrop : MonoBehaviour
 
     void OnDown(VisualElement source, PointerDownEvent e)
     {
+        Debug.Log($"Down {source.name}, launch={parameters.LaunchMode}, ghost={ghost}");
         if (e.button != 0 || ghost) return;
         if (parameters.LaunchMode)
         {
@@ -1151,6 +1453,9 @@ public class ParticleDragDrop : MonoBehaviour
         }
 
         activeSlot = source;
+        activeSlot.RegisterCallback<PointerMoveEvent>(OnMove);
+        activeSlot.RegisterCallback<PointerUpEvent>(OnUp);
+        activeSlot.RegisterCallback<PointerCaptureOutEvent>(OnCaptureOut);
         activeSlot.CapturePointer(e.pointerId);
         ghost = Instantiate(prefab, WorldPoint(e.position), Quaternion.identity);
     }
@@ -1162,6 +1467,7 @@ public class ParticleDragDrop : MonoBehaviour
 
     void OnUp(PointerUpEvent e)
     {
+        Debug.Log($"Up ghost={ghost}, pick={activeSlot?.panel.Pick(e.position)}");
         if (!ghost || activeSlot == null || e.button != 0) return;
 
         if (activeSlot.panel.Pick(e.position) == null)   // không thả lên UI
@@ -1189,17 +1495,27 @@ public class ParticleDragDrop : MonoBehaviour
             ghost.Bind(particle);
             Particles.Add(particle);
             views.Add(ghost);
+            Debug.Log($"Created particle '{particle.Id}' at {particle.Position}.", this);
             ghost = null;
             UpdateComposition();
         }
-        activeSlot.ReleasePointer(e.pointerId);
+        var slot = activeSlot;
         Cancel();
+        slot.ReleasePointer(e.pointerId);
     }
+
+    void OnCaptureOut(PointerCaptureOutEvent e) => Cancel();
 
     void Cancel()
     {
         if (ghost) Destroy(ghost.gameObject);
         ghost = null;
+        if (activeSlot == null) return;
+
+        activeSlot.UnregisterCallback<PointerMoveEvent>(OnMove);
+        activeSlot.UnregisterCallback<PointerUpEvent>(OnUp);
+        activeSlot.UnregisterCallback<PointerCaptureOutEvent>(OnCaptureOut);
+        activeSlot = null;
     }
 
     void Clear()
@@ -1276,6 +1592,7 @@ public class ParticleDragDrop : MonoBehaviour
         view.Bind(particle);
         Particles.Add(particle);
         views.Add(view);
+        Debug.Log($"Created particle '{particle.Id}' at {particle.Position} with velocity {particle.Velocity}.", this);
         UpdateComposition();
     }
 
@@ -1321,10 +1638,16 @@ public class ParticleDragDrop : MonoBehaviour
 
     public Particle FormHydrogen(Particle p, Particle e)
     {
-        float mass = p.Mass + e.Mass;
+        var definition = ParticleCatalog.Find("hydrogen");
+        float mass = definition != null ? definition.mass : p.Mass + e.Mass;
         var h = new Particle
         {
-            Id = "hydrogen", DisplayName = "H", Mass = mass, Charge = 0f, Diameter = 1.06f,
+            Id = definition?.id ?? "hydrogen",
+            DisplayName = definition?.label ?? "Hydrogen",
+            Mass = mass,
+            Charge = definition?.charge ?? 0f,
+            Diameter = definition?.displayDiameter ?? 1.06f,
+            MeshImagePath = definition?.meshImage,
             Position = (p.Position * p.Mass + e.Position * e.Mass) / mass,
             Velocity = (p.Velocity * p.Mass + e.Velocity * e.Mass) / mass
         };
@@ -1334,6 +1657,7 @@ public class ParticleDragDrop : MonoBehaviour
         view.Bind(h);
         Particles.Add(h);
         views.Add(view);
+        Debug.Log($"Created particle '{h.Id}' by combining an electron and a proton at {h.Position}.", this);
         return h;
     }
 }
@@ -1468,6 +1792,7 @@ public class ParticleLauncher : MonoBehaviour
 ### `Assets/Scripts/View/Particle/ParticleSelector.cs`
 
 ```csharp
+using System.Collections.Generic;
 using Automica.View;
 using UnityEngine;
 using UnityEngine.InputSystem;
@@ -1481,21 +1806,23 @@ public class ParticleSelector : MonoBehaviour
     [SerializeField] ChamberCamera chamberCamera;
     [SerializeField] float pickRadius = 14f;       // pixel
     [SerializeField] float doubleClickTime = 0.3f; // giây
+    [SerializeField] float clickDragThreshold = 6f;
 
-    VisualElement root;
-    Label hoverLabel, selectedLabel;
-    VisualElement focusRing;
-    ParticleView selected, lastClicked;
+    readonly List<ParticleView> selection = new();
+    readonly List<Label> labels = new();
+    readonly List<(ParticleView view, Vector3 position)> dragOrigins = new();
+
+    VisualElement root, focusRing;
+    ParticleView lastClicked, pressed;
     float lastClickTime;
     Vector2 pointerDownPosition;
-    bool pointerCanSelect;
-
-    ParticleView pressed;
-    bool dragging;
+    bool pointerCanSelect, dragging;
     Plane dragPlane;
     Vector3 grabOffset;
+    Vector3 dragStartPosition;
 
-    [SerializeField] float clickDragThreshold = 6f;
+    /// Hạt được chọn gần nhất, null nếu không chọn hạt nào.
+    public ParticleView Selected => selection.Count > 0 ? selection[^1] : null;
 
     void Start() // sau khi CreativeBar đã dựng UI
     {
@@ -1508,29 +1835,33 @@ public class ParticleSelector : MonoBehaviour
 
         root = document.rootVisualElement;
         CreateFocusRing();
-        hoverLabel = CreateLabel();
-        selectedLabel = CreateLabel();
     }
 
     void LateUpdate()
     {
-        if (root == null || particles == null || chamberCamera == null) return;
-
         var mouse = Mouse.current;
+        var keys = Keyboard.current;
         Camera cam = Camera.main;
-        if (mouse == null || cam == null) return;
+        if (root == null || mouse == null || !cam) return;
+
+        selection.RemoveAll(v => !v); // hạt đã bị hủy
 
         bool overUI = CreativeBar.PointerOver || ParametersPanel.PointerOver
             || ParticleInspector.PointerOver;
-        ParticleView hovered = overUI ? null : Pick(cam, mouse.position.ReadValue());
-
         Vector2 pointer = mouse.position.ReadValue();
+        ParticleView hovered = overUI ? null : Pick(cam, pointer);
+        // Ctrl (hoặc Cmd trên Mac)
+        bool multi = keys != null && (keys.ctrlKey.isPressed
+            || keys.leftMetaKey.isPressed || keys.rightMetaKey.isPressed);
+
+        if (keys != null && multi && keys.aKey.wasPressedThisFrame && !ParametersPanel.Typing)
+            SelectAll();
 
         if (mouse.leftButton.wasPressedThisFrame)
         {
             pointerDownPosition = pointer;
             pointerCanSelect = !overUI;
-            pressed = overUI ? null : Pick(cam, pointer);
+            pressed = hovered;
             dragging = false;
 
             if (pressed)
@@ -1548,13 +1879,21 @@ public class ParticleSelector : MonoBehaviour
             if (!dragging && Vector2.Distance(pointerDownPosition, pointer) > clickDragThreshold)
             {
                 dragging = true;
-                selected = pressed;
+                if (!selection.Contains(pressed)) SelectOnly(pressed);
+                dragStartPosition = pressed.transform.position;
+                dragOrigins.Clear();
+                foreach (var view in selection)
+                    if (view) dragOrigins.Add((view, view.transform.position));
             }
             if (dragging)
             {
                 Ray ray = cam.ScreenPointToRay(pointer);
                 if (dragPlane.Raycast(ray, out float d))
-                    particles.Move(pressed, ray.GetPoint(d) + grabOffset);
+                {
+                    Vector3 delta = ray.GetPoint(d) + grabOffset - dragStartPosition;
+                    foreach (var (view, position) in dragOrigins)
+                        if (view) particles.Move(view, position + delta);
+                }
             }
         }
 
@@ -1563,29 +1902,53 @@ public class ParticleSelector : MonoBehaviour
             bool isClick = !dragging
                 && Vector2.Distance(pointerDownPosition, pointer) <= clickDragThreshold;
             if (pointerCanSelect && isClick && !overUI)
-                Click(Pick(cam, pointer));
+                Click(hovered, multi);
             pointerCanSelect = false;
             pressed = null;
             dragging = false;
+            dragOrigins.Clear();
         }
 
-        var keys = Keyboard.current;
-        if (keys != null && keys.deleteKey.wasPressedThisFrame
-            && !ParametersPanel.Typing && selected)
+        if (keys != null && !ParametersPanel.Typing
+            && (keys.deleteKey.wasPressedThisFrame || keys.backspaceKey.wasPressedThisFrame))
         {
-            particles.Remove(selected);
-            selected = lastClicked = pressed = null;
+            foreach (var view in selection) particles.Remove(view);
+            selection.Clear();
+            lastClicked = pressed = null;
         }
 
-        Place(selectedLabel, selected, cam);
-        Place(hoverLabel, hovered != selected ? hovered : null, cam);
-        PlaceFocusRing(chamberCamera.Target?.GetComponent<ParticleView>(), cam);
+        while (labels.Count < particles.Views.Count) labels.Add(CreateLabel());
+        for (int i = 0; i < labels.Count; i++)
+            Place(labels[i], i < particles.Views.Count ? particles.Views[i] : null, cam);
+        PlaceFocusRing(chamberCamera.Target ? chamberCamera.Target.GetComponent<ParticleView>() : null, cam);
     }
 
-    void Click(ParticleView view)
+    void SelectOnly(ParticleView view)
     {
-        selected = view;
-        bool isDouble = view != null && view == lastClicked
+        selection.Clear();
+        if (view) selection.Add(view);
+    }
+
+    void SelectAll()
+    {
+        selection.Clear();
+        foreach (var view in particles.Views)
+            if (view) selection.Add(view);
+        lastClicked = null;
+    }
+
+    void Click(ParticleView view, bool multi)
+    {
+        if (multi)
+        {
+            // Ctrl+Click: thêm hoặc bỏ chọn; bấm chỗ trống thì giữ nguyên
+            if (view && !selection.Remove(view)) selection.Add(view);
+            lastClicked = null;
+            return;
+        }
+
+        SelectOnly(view);
+        bool isDouble = view && view == lastClicked
             && Time.unscaledTime - lastClickTime <= doubleClickTime;
         if (isDouble) chamberCamera.FocusOn(view.transform);
 
@@ -1596,8 +1959,6 @@ public class ParticleSelector : MonoBehaviour
     // Chọn hạt gần con trỏ nhất trên màn hình, không cần collider
     ParticleView Pick(Camera cam, Vector2 pointer)
     {
-        if (particles == null) return null;
-
         ParticleView best = null;
         float bestDistance = pickRadius;
         foreach (var view in particles.Views)
@@ -1612,14 +1973,12 @@ public class ParticleSelector : MonoBehaviour
 
     void Place(Label label, ParticleView view, Camera cam)
     {
-        bool visible = view != null
-            && cam.WorldToViewportPoint(view.transform.position).z > 0f;
+        bool visible = view && cam.WorldToViewportPoint(view.transform.position).z > 0f;
         label.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         if (!visible) return;
 
-        Vector2 p = RuntimePanelUtils.CameraTransformWorldToPanel(
-            root.panel, view.transform.position, cam);
-        p = root.WorldToLocal(p);
+        Vector2 p = root.WorldToLocal(RuntimePanelUtils.CameraTransformWorldToPanel(
+            root.panel, view.transform.position, cam));
         label.text = view.DisplayName;
         label.style.left = p.x + 12f;
         label.style.top = p.y - 9f;
@@ -1630,7 +1989,7 @@ public class ParticleSelector : MonoBehaviour
         var label = new Label { pickingMode = PickingMode.Ignore };
         label.style.position = Position.Absolute;
         label.style.color = Color.white;
-        label.style.fontSize = 11;
+        label.style.fontSize = 12;
         label.style.backgroundColor = new Color(0f, 0f, 0f, 0.7f);
         label.style.paddingLeft = label.style.paddingRight = 5;
         label.style.display = DisplayStyle.None;
@@ -1641,35 +2000,25 @@ public class ParticleSelector : MonoBehaviour
     void CreateFocusRing()
     {
         focusRing = new VisualElement { pickingMode = PickingMode.Ignore };
-        focusRing.style.position = Position.Absolute;
-        focusRing.style.width = 36f;
-        focusRing.style.height = 36f;
-        focusRing.style.borderTopWidth = 1f;
-        focusRing.style.borderRightWidth = 1f;
-        focusRing.style.borderBottomWidth = 1f;
-        focusRing.style.borderLeftWidth = 1f;
-        focusRing.style.borderTopColor = Color.white;
-        focusRing.style.borderRightColor = Color.white;
-        focusRing.style.borderBottomColor = Color.white;
-        focusRing.style.borderLeftColor = Color.white;
-        focusRing.style.borderTopLeftRadius = 18f;
-        focusRing.style.borderTopRightRadius = 18f;
-        focusRing.style.borderBottomRightRadius = 18f;
-        focusRing.style.borderBottomLeftRadius = 18f;
-        focusRing.style.display = DisplayStyle.None;
+        var s = focusRing.style;
+        s.position = Position.Absolute;
+        s.width = s.height = 36f;
+        s.borderTopWidth = s.borderRightWidth = s.borderBottomWidth = s.borderLeftWidth = 1f;
+        s.borderTopColor = s.borderRightColor = s.borderBottomColor = s.borderLeftColor = Color.white;
+        s.borderTopLeftRadius = s.borderTopRightRadius =
+            s.borderBottomRightRadius = s.borderBottomLeftRadius = 18f;
+        s.display = DisplayStyle.None;
         root.Add(focusRing);
     }
 
     void PlaceFocusRing(ParticleView view, Camera cam)
     {
-        bool visible = view != null
-            && cam.WorldToViewportPoint(view.transform.position).z > 0f;
+        bool visible = view && cam.WorldToViewportPoint(view.transform.position).z > 0f;
         focusRing.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         if (!visible) return;
 
-        Vector2 p = RuntimePanelUtils.CameraTransformWorldToPanel(
-            root.panel, view.transform.position, cam);
-        p = root.WorldToLocal(p);
+        Vector2 p = root.WorldToLocal(RuntimePanelUtils.CameraTransformWorldToPanel(
+            root.panel, view.transform.position, cam));
         focusRing.style.left = p.x - 18f;
         focusRing.style.top = p.y - 18f;
     }
@@ -1753,11 +2102,14 @@ public class ParticleView : MonoBehaviour
     Renderer particleRenderer;
     MaterialPropertyBlock imageProperties;
 
+
     static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
     static readonly int MainTexId = Shader.PropertyToID("_MainTex");
 
     public string DisplayName => model?.DisplayName ?? "Particle";
     public Particle Model => model;
+
+
 
     void Awake() => particleRenderer = GetComponent<Renderer>();
 
@@ -1958,6 +2310,7 @@ public class PhotonSystem : MonoBehaviour
             path = CreateLine("PhotonPath", width * 0.5f),
             marker = marker.transform
         });
+        Debug.Log($"Created photon: energy={energyEv:0.###} eV, wavelength={lambda:0.###} Å, origin={origin}, direction={direction}.", this);
     }
 
     void Update()
@@ -2653,16 +3006,10 @@ public class CreativeBar : MonoBehaviour
     }
 
     [System.Serializable]
-    private class ParticleInfo { public string id; public string label; public string image; }
+    private class ParticleInfo { public string id; public string label; public string image; public string family; }
 
     [System.Serializable]
     private class ParticleList { public ParticleInfo[] particles; }
-
-    // Placeholder UI only. Replace this entry with real element data later.
-    private static readonly (string name, string imageName)[] Elements =
-    {
-        ("Element 1", "element1"),
-    };
 
     private const float MinHeight = 180f, DefaultHeight = 220f;
     private const float ClosedHeight = 36f;
@@ -2672,6 +3019,7 @@ public class CreativeBar : MonoBehaviour
     private ScrollView cards;
     private Label count;
     private readonly List<VisualElement> particleCards = new();
+    private readonly List<VisualElement> atomCards = new();
 
     public float Height => bar != null && bar.ClassListContains("bar--closed")
         ? ClosedHeight
@@ -2757,6 +3105,7 @@ public class CreativeBar : MonoBehaviour
         });
 
         LoadParticles();
+        LoadAtoms();
 
         foreach (var tab in new[] { "Particles", "Atom", "Molecule", "Saved" })
         {
@@ -2786,7 +3135,29 @@ public class CreativeBar : MonoBehaviour
         if (data?.particles == null) { Debug.LogError("particles.json thiếu mảng particles"); return; }
 
         foreach (var p in data.particles)
+        {
+            if (p.family == "atom") continue;
             particleCards.Add(CreateCard(new VisualElement { name = p.id + "-slot" }, p.label, p.image));
+        }
+    }
+
+    private void LoadAtoms()
+    {
+        atomCards.Clear();
+        foreach (var atom in AtomCatalog.All())
+        {
+            var particle = ParticleCatalog.Find(atom.id);
+            if (particle == null)
+            {
+                Debug.LogWarning($"Atom '{atom.id}' chưa có ParticleDef với atomId tương ứng.");
+                continue;
+            }
+
+            atomCards.Add(CreateCard(
+                new VisualElement { name = particle.id + "-slot" },
+                particle.label,
+                particle.image));
+        }
     }
 
     private void Show(string tab)
@@ -2807,11 +3178,10 @@ public class CreativeBar : MonoBehaviour
         }
         else if (tab == "Atom")
         {
-            foreach (var element in Elements)
-                cards.Add(CreateCard(new Button(), element.name, element.imageName));
-            count.text = Elements.Length == 0
+            foreach (var card in atomCards) cards.Add(card);
+            count.text = atomCards.Count == 0
                 ? "EMPTY"
-                : $"{Elements.Length:00} ELEMENTS";
+                : $"{atomCards.Count:00} ATOMS";
         }
         else count.text = "EMPTY";
     }
@@ -2822,7 +3192,7 @@ public class CreativeBar : MonoBehaviour
 
         var icon = Add(card, "icon");
         // Ảnh đặt trong Assets/Resources, không ghi đuôi file
-        var texture = Resources.Load<Texture2D>(imageName);
+        var texture = string.IsNullOrEmpty(imageName) ? null : Resources.Load<Texture2D>(imageName);
         if (texture != null)
         {
             var image = new Image { image = texture, scaleMode = ScaleMode.ScaleToFit };
@@ -3046,7 +3416,12 @@ public class ParametersPanel : MonoBehaviour
         Control(c, "Wall loss", "", 0f, 1f, WallLoss, v => WallLoss = v, decimals: 2);
         var row = Box(c, "row");
         pauseButton = Btn(row, "Pause", "btn", ToggleRunning);
-        Btn(row, "Reset", "btn", () => { elapsedFs = 0; ResetClicked?.Invoke(); });
+        Btn(row, "Reset", "btn", () =>
+        {
+            elapsedFs = 0;
+            Debug.Log("Applied parameter 'Reset': elapsed time set to 0 fs.", this);
+            ResetClicked?.Invoke();
+        });
         status = Text(row, "● Running", "status");
 
         var launchVelocityControl = Box(c, "launch-velocity-control");
@@ -3073,14 +3448,24 @@ public class ParametersPanel : MonoBehaviour
             velocityField.RemoveFromClassList("invalid");
         }
 
+        void LogLaunchVelocity()
+        {
+            Debug.Log($"Applied parameter 'Launch velocity': {LaunchVelocity:0.##} Å/fs.", this);
+        }
+
         velocitySlider.RegisterValueChangedCallback(e => SetLaunchVelocity(e.newValue));
+        velocitySlider.RegisterCallback<PointerUpEvent>(_ => LogLaunchVelocity());
         velocityField.RegisterValueChangedCallback(e =>
         {
             bool valid = float.TryParse(e.newValue, NumberStyles.Float,
                 CultureInfo.InvariantCulture, out float value)
                 && !float.IsNaN(value) && !float.IsInfinity(value)
                 && value >= MinLaunchVelocity && value <= MaxLaunchVelocity;
-            if (valid) SetLaunchVelocity(value);
+            if (valid)
+            {
+                SetLaunchVelocity(value);
+                LogLaunchVelocity();
+            }
             else velocityField.AddToClassList("invalid");
         });
         velocityField.RegisterCallback<FocusInEvent>(_ => Typing = true);
@@ -3161,6 +3546,7 @@ public class ParametersPanel : MonoBehaviour
             b = Btn(size, s + "x", "segment", () =>
             {
                 ChamberScale = s;
+                Debug.Log($"Applied parameter 'Chamber scale': {s}x.", this);
                 foreach (var other in size.Children()) other.EnableInClassList("active", other == b);
                 UpdateDerived();
                 ChamberScaleChanged?.Invoke(s);
@@ -3210,6 +3596,7 @@ public class ParametersPanel : MonoBehaviour
     private void ToggleRunning()
     {
         Running = !Running;
+        Debug.Log($"Applied parameter 'Simulation state': {(Running ? "Running" : "Paused")}.", this);
         if (pauseButton != null) pauseButton.text = Running ? "Pause" : "Play";
         if (status == null) return;
         status.text = Running ? "● Running" : "● Paused";
@@ -3283,12 +3670,21 @@ public class ParametersPanel : MonoBehaviour
             field.RemoveFromClassList("invalid");
             if (volume != null) UpdateDerived();
         }
+        void LogAppliedValue()
+        {
+            string suffix = string.IsNullOrEmpty(unit) ? "" : $" {unit}";
+            Debug.Log($"Applied parameter '{name}': {validValue.ToString(format, CultureInfo.InvariantCulture)}{suffix}.", this);
+        }
         slider.RegisterValueChangedCallback(e => Set(e.newValue));
+        slider.RegisterCallback<PointerUpEvent>(_ => LogAppliedValue());
         field.RegisterValueChangedCallback(e =>
         {
             if (float.TryParse(e.newValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
                 && !float.IsNaN(v) && !float.IsInfinity(v) && v >= min && v <= max)
+            {
                 Set(v);
+                LogAppliedValue();
+            }
             else
                 RestoreValidValue();
         });

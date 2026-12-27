@@ -25,16 +25,10 @@ public class CreativeBar : MonoBehaviour
     }
 
     [System.Serializable]
-    private class ParticleInfo { public string id; public string label; public string image; }
+    private class ParticleInfo { public string id; public string label; public string image; public string family; }
 
     [System.Serializable]
     private class ParticleList { public ParticleInfo[] particles; }
-
-    // Placeholder UI only. Replace this entry with real element data later.
-    private static readonly (string name, string imageName)[] Elements =
-    {
-        ("Element 1", "element1"),
-    };
 
     private const float MinHeight = 180f, DefaultHeight = 220f;
     private const float ClosedHeight = 36f;
@@ -44,6 +38,7 @@ public class CreativeBar : MonoBehaviour
     private ScrollView cards;
     private Label count;
     private readonly List<VisualElement> particleCards = new();
+    private readonly List<VisualElement> atomCards = new();
 
     public float Height => bar != null && bar.ClassListContains("bar--closed")
         ? ClosedHeight
@@ -129,6 +124,7 @@ public class CreativeBar : MonoBehaviour
         });
 
         LoadParticles();
+        LoadAtoms();
 
         foreach (var tab in new[] { "Particles", "Atom", "Molecule", "Saved" })
         {
@@ -158,7 +154,29 @@ public class CreativeBar : MonoBehaviour
         if (data?.particles == null) { Debug.LogError("particles.json thiếu mảng particles"); return; }
 
         foreach (var p in data.particles)
+        {
+            if (p.family == "atom") continue;
             particleCards.Add(CreateCard(new VisualElement { name = p.id + "-slot" }, p.label, p.image));
+        }
+    }
+
+    private void LoadAtoms()
+    {
+        atomCards.Clear();
+        foreach (var atom in AtomCatalog.All())
+        {
+            var particle = ParticleCatalog.Find(atom.id);
+            if (particle == null)
+            {
+                Debug.LogWarning($"Atom '{atom.id}' chưa có ParticleDef với atomId tương ứng.");
+                continue;
+            }
+
+            atomCards.Add(CreateCard(
+                new VisualElement { name = particle.id + "-slot" },
+                particle.label,
+                particle.image));
+        }
     }
 
     private void Show(string tab)
@@ -179,11 +197,10 @@ public class CreativeBar : MonoBehaviour
         }
         else if (tab == "Atom")
         {
-            foreach (var element in Elements)
-                cards.Add(CreateCard(new Button(), element.name, element.imageName));
-            count.text = Elements.Length == 0
+            foreach (var card in atomCards) cards.Add(card);
+            count.text = atomCards.Count == 0
                 ? "EMPTY"
-                : $"{Elements.Length:00} ELEMENTS";
+                : $"{atomCards.Count:00} ATOMS";
         }
         else count.text = "EMPTY";
     }
@@ -194,7 +211,7 @@ public class CreativeBar : MonoBehaviour
 
         var icon = Add(card, "icon");
         // Ảnh đặt trong Assets/Resources, không ghi đuôi file
-        var texture = Resources.Load<Texture2D>(imageName);
+        var texture = string.IsNullOrEmpty(imageName) ? null : Resources.Load<Texture2D>(imageName);
         if (texture != null)
         {
             var image = new Image { image = texture, scaleMode = ScaleMode.ScaleToFit };

@@ -67,8 +67,20 @@ namespace Automica.View
             transform.SetPositionAndRotation(pivot - rot * Vector3.forward * distance, rot);
         }
 
+        static (Vector3 position, float yaw, float pitch)? savedPose;
+
+        public void SavePose() => savedPose = (transform.position, yaw, pitch);
+
         void Start()
         {
+            if (savedPose is { } pose)
+            {
+                yaw = pose.yaw;
+                pitch = pose.pitch;
+                transform.SetPositionAndRotation(pose.position, Quaternion.Euler(pitch, yaw, 0f));
+                savedPose = null;
+                return;
+            }
             transform.position = chamber.transform.position
                 + new Vector3(0f, 0f, -chamber.MaxSide * 2f);
             transform.rotation = Quaternion.identity;

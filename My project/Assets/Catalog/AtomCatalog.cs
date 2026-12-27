@@ -16,13 +16,21 @@ public class AtomDef
     public OrbitalDef[] orbitals;
 
     public float radius;
+
+    public string symbol, image;
+    public float mass, charge;
 }
 
 public static class AtomCatalog
 {
     [Serializable] class List { public AtomDef[] atoms; }
+    static AtomDef[] all;
 
-    public static AtomDef Find(string id) => Array.Find(
-        JsonUtility.FromJson<List>(Resources.Load<TextAsset>("atoms").text).atoms,
-        a => a.id == id);
+    public static AtomDef[] All()
+    {
+        all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("atoms").text).atoms;
+        return all;
+    }
+
+    public static AtomDef Find(string id) => Array.Find(All(), a => a.id == id);
 }

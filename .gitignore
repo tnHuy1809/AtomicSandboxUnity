@@ -46,3 +46,4 @@ crashlytics-build.properties
 # Hệ điều hành
 .DS_Store
 Thumbs.db
+.venv

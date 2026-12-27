@@ -107,6 +107,7 @@ public class PhotonSystem : MonoBehaviour
             path = CreateLine("PhotonPath", width * 0.5f),
             marker = marker.transform
         });
+        Debug.Log($"Created photon: energy={energyEv:0.###} eV, wavelength={lambda:0.###} Å, origin={origin}, direction={direction}.", this);
     }
 
     void Update()

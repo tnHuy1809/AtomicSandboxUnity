@@ -21,6 +21,16 @@ public static class ParticleCatalog
     public static ParticleDef Find(string id)
     {
         all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("particles").text).particles;
-        return Array.Find(all, p => p.id == id);
+        var def = Array.Find(all, p => p.id == id);
+        if (def != null) return def;
+
+        var atom = AtomCatalog.Find(id);   // nguyên tử lấy thẳng từ atoms.json
+        if (atom == null) return null;
+        return new ParticleDef
+        {
+            id = atom.id, atomId = atom.id, label = atom.symbol, image = atom.image,
+            family = "atom", mass = atom.mass, charge = atom.charge,
+            displayDiameter = 2f * atom.radius
+        };
     }
 }

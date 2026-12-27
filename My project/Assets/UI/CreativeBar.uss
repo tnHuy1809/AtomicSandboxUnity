@@ -27,10 +27,12 @@ Label {
 
     padding: 0 14px 8px 14px;
 
-    background-color: rgb(11,12,15);
+    background-color: rgb(17,20,24);
 
     border-top-width: 1px;
-    border-color: rgb(57,59,64);
+    border-color: rgb(68,74,82);
+    border-top-left-radius: 8px;
+    border-top-right-radius: 8px;
 }
 
 /* LAYOUT */
@@ -96,27 +98,27 @@ Label {
     font-size: 12px;
     -unity-font-style: bold;
 
-    color: rgb(135,138,145);
-    background-color: rgb(15,16,18);
+    color: rgb(157,164,173);
+    background-color: rgb(25,29,34);
 
     border-width: 1px;
-    border-color: rgb(42,44,48);
-    border-radius: 0;
+    border-color: rgb(55,61,69);
+    border-radius: 5px 5px 0 0;
 }
 
 .tab:hover {
-    color: rgb(225,226,230);
-    background-color: rgb(25,26,29);
+    color: rgb(242,244,247);
+    background-color: rgb(39,44,51);
 }
 
 .tab--active {
     height: 39px;
 
-    color: rgb(245,245,247);
-    background-color: rgb(19,20,23);
+    color: rgb(248,249,251);
+    background-color: rgb(31,36,42);
 
     border-width: 1px;
-    border-color: rgb(57,59,64);
+    border-color: rgb(83,91,101);
     border-bottom-width: 0;
 
     border-top-left-radius: 2px;
@@ -170,11 +172,11 @@ Label {
 .panel {
     padding: 10px 9px;
 
-    background-color: rgb(19,20,23);
+    background-color: rgb(31,36,42);
 
     border-width: 1px;
-    border-color: rgb(57,59,64);
-    border-radius: 0;
+    border-color: rgb(61,68,77);
+    border-radius: 0 0 6px 6px;
 }
 
 /* ELEMENT CARDS */
@@ -195,21 +197,21 @@ Label {
     align-items: center;
     justify-content: center;
 
-    background-color: rgb(15,16,18);
+    background-color: rgb(23,27,32);
 
     border-width: 1px;
-    border-color: rgb(39,41,45);
-    border-radius: 3px;
+    border-color: rgb(49,56,64);
+    border-radius: 6px;
 }
 
 .card:hover {
-    background-color: rgb(26,28,32);
-    border-color: rgb(99,103,111);
+    background-color: rgb(39,45,52);
+    border-color: rgb(125,135,147);
 }
 
 .card:active {
-    background-color: rgb(34,36,40);
-    border-color: rgb(143,147,155);
+    background-color: rgb(48,55,63);
+    border-color: rgb(180,188,198);
 }
 
 /* CARD INFORMATION */
@@ -286,6 +288,55 @@ Label {
 }
 .card--selected {
     border-width: 2px;
-    border-color: rgb(80, 200, 255);
-    background-color: rgba(80, 200, 255, 0.15);
+    border-color: rgb(190, 199, 210);
+    background-color: rgba(170, 181, 194, 0.18);
+}
+
+/* Particle inspector uses the same graphite and brushed-steel surfaces. */
+.inspector-panel {
+    padding: 0;
+    background-color: rgba(27, 32, 38, 0.97);
+    border-width: 1px;
+    border-color: rgb(79, 87, 97);
+    border-radius: 8px;
+}
+
+.inspector-head {
+    padding: 10px 12px;
+    background-color: rgb(38, 44, 51);
+    border-bottom-width: 1px;
+    border-color: rgb(65, 73, 83);
+}
+
+.inspector-title {
+    color: rgb(244, 246, 248);
+    font-size: 13px;
+    -unity-font-style: bold;
+}
+
+.inspector-body {
+    padding: 8px 12px 10px;
+}
+
+.inspector-value {
+    margin-top: 5px;
+    color: rgb(195, 202, 211);
+    font-size: 11px;
+    white-space: normal;
+}
+
+.inspector-hint {
+    margin-top: 8px;
+    color: rgb(145, 154, 165);
+    font-size: 9px;
+    white-space: normal;
+}
+
+.inspector-close {
+    height: 25px;
+    margin-top: 10px;
+    color: rgb(231, 235, 239);
+    background-color: rgb(54, 62, 71);
+    border-color: rgb(91, 101, 113);
+    border-radius: 5px;
 }

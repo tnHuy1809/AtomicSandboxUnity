@@ -6,12 +6,15 @@ public class ParticleView : MonoBehaviour
     Particle model;
     Renderer particleRenderer;
     MaterialPropertyBlock imageProperties;
+    
 
     static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
     static readonly int MainTexId = Shader.PropertyToID("_MainTex");
 
     public string DisplayName => model?.DisplayName ?? "Particle";
     public Particle Model => model;
+
+    
 
     void Awake() => particleRenderer = GetComponent<Renderer>();
 

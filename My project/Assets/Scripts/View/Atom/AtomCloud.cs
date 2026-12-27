@@ -4,10 +4,12 @@ using UnityEngine;
 /// Đám mây electron cho mọi nguyên tử. Orbital và bán kính đọc từ atoms.json.
 public class AtomCloud : MonoBehaviour
 {
-    const int Count = 4000;
-    const float Lifetime = 1.2f;      // giây
-    const float DotSize = 0.05f;      // Å
-    const float Brightness = 0.3f;
+    const int Count = 5000;
+    const float Lifetime = 0.2f;      // giây
+    const float DotSize = 0.01f;      // Å
+    const float Brightness = 1f;
+
+    const float Blur = 0.001f;
 
     static Material material;
 
@@ -19,6 +21,10 @@ public class AtomCloud : MonoBehaviour
     Particle model;
     AtomDef atom;
     ParticleSystem ps;
+    GameObject boundaryObject;
+    Renderer boundaryRenderer;
+    Material boundaryMaterial;
+    MaterialPropertyBlock boundaryProperties;
     int n, l, m;            // trạng thái kích thích (nguyên tử 1 electron)
     float scale = 1f;
 
@@ -27,7 +33,7 @@ public class AtomCloud : MonoBehaviour
         model = particle;
         atom = definition;
 
-        // Bán kính = đỉnh mật độ xuyên tâm của orbital ngoài cùng
+        // Dùng đỉnh mật độ orbital ngoài cùng làm mốc để đổi đơn vị sang bán kính nguyên tử.
         OrbitalDef outer = atom.orbitals[0];
         foreach (var o in atom.orbitals)
             if (o.n > outer.n || (o.n == outer.n && o.l > outer.l)) outer = o;
@@ -37,6 +43,33 @@ public class AtomCloud : MonoBehaviour
             model.Diameter = 2f * atom.radius;
         }
         Build();
+
+        if (atom.radius > 0f)
+        {
+            boundaryObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            boundaryObject.name = $"{atom.id}Boundary";
+            var collider = boundaryObject.GetComponent<Collider>();
+            if (collider) Destroy(collider);
+
+            boundaryRenderer = boundaryObject.GetComponent<Renderer>();
+            Shader shader = Shader.Find("Atom/Shell");
+            if (shader)
+            {
+                boundaryMaterial = new Material(shader) { renderQueue = 3001 };
+                boundaryRenderer.sharedMaterial = boundaryMaterial;
+                boundaryProperties = new MaterialPropertyBlock();
+                Color shellColor = AtomColorCatalog.Get(atom.id);
+                shellColor.a = Blur;
+                boundaryProperties.SetColor("_Color", shellColor);
+                boundaryRenderer.SetPropertyBlock(boundaryProperties);
+            }
+            else
+            {
+                Debug.LogError("Shader 'Atom/Shell' was not found.", this);
+                Destroy(boundaryObject);
+                boundaryObject = null;
+            }
+        }
 
         var go = new GameObject("AtomCloud");
         ps = go.AddComponent<ParticleSystem>();
@@ -48,6 +81,7 @@ public class AtomCloud : MonoBehaviour
 
         if (!material) material = new Material(Shader.Find("Atom/Dot"));
         go.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
+        Debug.Log($"Created atom cloud for '{atom.id}' with {electrons.Count} electron(s).", this);
     }
 
     void Build()
@@ -71,9 +105,7 @@ public class AtomCloud : MonoBehaviour
     void Add(int qn, int ql, int qm, int count, float zeff)
     {
         var orbital = new Orbital(qn, ql, qm, zeff);
-        Color color = qn == 1 ? Color.yellow
-                    : ql == 0 ? Color.green
-                    : new Color(0.35f, 0.8f, 1f);
+        Color color = AtomColorCatalog.Get(atom.id);
         for (int i = 0; i < count; i++) electrons.Add((orbital, color));
     }
 
@@ -84,10 +116,21 @@ public class AtomCloud : MonoBehaviour
         if (model.N != n || model.L != l || model.M != m) Build();
 
         Vector3 center = model.Position;
+        if (boundaryObject)
+        {
+            boundaryObject.transform.position = center;
+            boundaryObject.transform.localScale = Vector3.one * (atom.radius * 2f);
+        }
+
         float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward),
                                 cam.nearClipPlane);
         float pixel = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / cam.pixelHeight;
         float size = Mathf.Max(DotSize, pixel * 1.5f);
+        if (atom.radius > 0f) size = Mathf.Min(size, atom.radius * 2f);
+        // Giữ cả tâm electron và phần chấm hiển thị bên trong mặt cầu bán kính atom.radius.
+        float cloudRadius = atom.radius > 0f
+            ? Mathf.Max(0f, atom.radius - size * 0.5f)
+            : float.PositiveInfinity;
 
         for (int i = 0; i < Count; i++)
         {
@@ -100,7 +143,9 @@ public class AtomCloud : MonoBehaviour
                 age = (Time.time - born[i]) / Lifetime;
             }
             color.a = Brightness * Mathf.Sin(Mathf.PI * Mathf.Clamp01(age));
-            dots[i] = Dot(center + points[i] * scale, size, color);
+            Vector3 offset = points[i] * scale;
+            if (atom.radius > 0f) offset = Vector3.ClampMagnitude(offset, cloudRadius);
+            dots[i] = Dot(center + offset, size, color);
         }
 
         dots[Count] = Dot(center, Mathf.Max(atom.nucleusDiameter, pixel * 3f), new Color(1f, 0.4f, 0.3f));
@@ -119,5 +164,7 @@ public class AtomCloud : MonoBehaviour
     void OnDestroy()
     {
         if (ps) Destroy(ps.gameObject);
+        if (boundaryObject) Destroy(boundaryObject);
+        if (boundaryMaterial) Destroy(boundaryMaterial);
     }
 }

@@ -9,10 +9,10 @@ public class AtomRealView : MonoBehaviour
     const int Count = 300000;
 
     [SerializeField] string elementId = "C";
-    const float Lifetime = 1.5f;
-    [SerializeField, Range(0.05f, 1f)] float brightness = 0.35f;
-    [SerializeField] float autoRotate = 12f; // độ/giây, 0 = đứng yên
-    
+    const float Lifetime = 0.5f;
+    [SerializeField, Range(0.05f, 1f)] float brightness = 0.55f;
+    [SerializeField] float autoRotate = 0f; // độ/giây, 0 = đứng yên
+
     int dotCount = 2000;
 
     readonly Vector3[] points = new Vector3[Count]; // Å
@@ -21,15 +21,17 @@ public class AtomRealView : MonoBehaviour
     readonly ParticleSystem.Particle[] dots = new ParticleSystem.Particle[Count];
     readonly List<(Orbital orbital, Color color)> electrons = new();
 
-    
 
-    bool showShells = true;
-    readonly List<(LineRenderer line, float radius)> shells = new();
+
     readonly bool[] positive = new bool[Count];
     readonly List<string> names = new() { "Tất cả" };
     readonly List<string> orbitalOf = new(); // tên orbital của từng electron
     int view;
     bool slice;
+    Vector2 orbitalScroll;
+
+    Texture2D panelTexture, cardTexture, selectedTexture, accentTexture;
+    GUIStyle titleStyle, textStyle, mutedStyle, sectionStyle, orbitalStyle;
 
     AtomDef atom;
     ParticleSystem ps;
@@ -40,6 +42,8 @@ public class AtomRealView : MonoBehaviour
 
     void Start()
     {
+
+        elementId = AtomSceneSwitch.AtomId ?? elementId;
         atom = AtomCatalog.Find(elementId);
         if (atom == null)
         {
@@ -51,10 +55,7 @@ public class AtomRealView : MonoBehaviour
         foreach (var o in atom.orbitals)
         {
             var orbital = new Orbital(o.n, o.l, o.m, o.zeff);
-            Color color = o.n == 1 ? Color.yellow
-                        : o.l == 0 ? Color.green
-                        : new Color(0.35f, 0.8f, 1f);
-            if (!shells.Exists(s => s.line.startColor == color)) AddShell(orbital, color);
+            Color color = AtomColorCatalog.Get(atom.id);
             string name = o.n + "spdf".Substring(o.l, 1);
             if (o.l == 1) name += o.m == 1 ? "x" : o.m == -1 ? "z" : "y";
             names.Add(name);
@@ -91,6 +92,11 @@ public class AtomRealView : MonoBehaviour
 
     void Update()
     {
+        if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
+        {
+            AtomSceneSwitch.Back();
+            return;
+        }
         if (electrons.Count == 0) return;
         var mouse = Mouse.current;
         var keys = Keyboard.current;
@@ -149,48 +155,134 @@ public class AtomRealView : MonoBehaviour
         ps.SetParticles(dots, used);
 
         nucleus.localScale = Vector3.one * (atom.nucleusDiameter * scale);
-        foreach (var (line, radius) in shells)
-        {
-            line.enabled = showShells;
-            for (int i = 0; i < 128; i++)
-            {
-                float a = i * 2f * Mathf.PI / 128;
-                line.SetPosition(i, new Vector3(Mathf.Cos(a), Mathf.Sin(a)) * (radius * scale));
-            }
-        }
     }
 
     void OnGUI()
     {
         if (atom == null) return;
-        float height = 2f * CamDistance * Mathf.Tan(30f * Mathf.Deg2Rad) / scale; // Å
-        float pixels = atom.nucleusDiameter / height * Screen.height;
-        GUI.Label(new Rect(12, 96, 200, 20), $"Số chấm: {dotCount:N0}");
-        float t = GUI.HorizontalSlider(new Rect(12, 118, 220, 20),
+        EnsurePanelStyles();
+
+        float width = Mathf.Min(340f, Screen.width - 32f);
+        float gridContentHeight = Mathf.Ceil(names.Count / 3f) * 30f;
+        float gridHeight = Mathf.Min(gridContentHeight, 150f);
+        float panelHeight = 284f + gridHeight;
+        var panel = new Rect(16f, 16f, width, Mathf.Min(panelHeight, Screen.height - 32f));
+        GUI.DrawTexture(panel, panelTexture);
+
+        float x = panel.x + 18f;
+        float contentWidth = panel.width - 36f;
+        float y = panel.y + 16f;
+        GUI.DrawTexture(new Rect(x, y + 2f, 4f, 26f), accentTexture);
+        GUI.Label(new Rect(x + 13f, y, contentWidth - 13f, 26f), "ATOM VIEW", titleStyle);
+        GUI.Label(new Rect(x + 13f, y + 27f, contentWidth - 13f, 20f), atom.id, mutedStyle);
+
+        y += 58f;
+        GUI.DrawTexture(new Rect(x, y, contentWidth, 1f), accentTexture);
+        y += 14f;
+
+        GUI.Label(new Rect(x, y, contentWidth, 20f), "ELECTRON CLOUD", sectionStyle);
+        y += 24f;
+        GUI.Label(new Rect(x, y, contentWidth, 20f), $"Visible samples     {dotCount:N0}", textStyle);
+        y += 22f;
+        float t = GUI.HorizontalSlider(new Rect(x, y, contentWidth, 18f),
             Mathf.Log10(dotCount), 0f, Mathf.Log10(Count));
         dotCount = Mathf.Clamp(Mathf.RoundToInt(Mathf.Pow(10f, t)), 1, Count);
-        showShells = GUI.Toggle(new Rect(12, 142, 250, 20), showShells, " Hiện vỏ (90% xác suất)");
-        int chosen = GUI.SelectionGrid(new Rect(12, 168, 360, 22), view, names.ToArray(), names.Count);
+        y += 20f;
+        GUI.Label(new Rect(x, y, contentWidth, 18f), "1 sample                                      300,000 samples", mutedStyle);
+
+        y += 27f;
+        GUI.Label(new Rect(x, y, contentWidth, 20f), "ORBITAL FILTER", sectionStyle);
+        y += 25f;
+        var gridRect = new Rect(x, y, contentWidth, gridHeight);
+        orbitalScroll = GUI.BeginScrollView(
+            gridRect,
+            orbitalScroll,
+            new Rect(0f, 0f, contentWidth - 18f, gridContentHeight),
+            false,
+            true);
+        int chosen = GUI.SelectionGrid(
+            new Rect(0f, 0f, contentWidth - 18f, gridContentHeight),
+            view,
+            names.ToArray(),
+            3,
+            orbitalStyle);
+        GUI.EndScrollView();
         if (chosen != view)
         {
             view = chosen;
             for (int i = 0; i < Count; i++) born[i] = -100f;
         }
-        slice = GUI.Toggle(new Rect(12, 196, 250, 20), slice, " Xem lát cắt");
+
+        y += gridHeight + 10f;
+        slice = GUI.Toggle(new Rect(x, y, contentWidth, 26f), slice, "Show cross-section", textStyle);
+        y += 35f;
+        GUI.DrawTexture(new Rect(x, y, contentWidth, 1f), accentTexture);
+        GUI.Label(new Rect(x, y + 9f, contentWidth, 22f), "ESC   Return to sandbox", mutedStyle);
     }
 
-    void AddShell(Orbital orbital, Color color)
+    void EnsurePanelStyles()
     {
-        var r = new float[5000];
-        for (int i = 0; i < r.Length; i++) r[i] = orbital.Sample(out _).magnitude;
-        System.Array.Sort(r);
+        if (panelTexture) return;
 
-        var line = new GameObject("Shell").AddComponent<LineRenderer>();
-        line.material = new Material(Shader.Find("Sprites/Default"));
-        line.startColor = line.endColor = color;
-        line.widthMultiplier = 0.03f;
-        line.loop = true;
-        line.positionCount = 128;
-        shells.Add((line, r[(int)(r.Length * 0.9f)]));
+        panelTexture = MakeTexture(new Color(0.075f, 0.086f, 0.10f, 0.96f));
+        cardTexture = MakeTexture(new Color(0.14f, 0.16f, 0.18f, 1f));
+        selectedTexture = MakeTexture(new Color(0.34f, 0.38f, 0.43f, 1f));
+        accentTexture = MakeTexture(new Color(0.72f, 0.77f, 0.83f, 1f));
+
+        titleStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 18,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        titleStyle.normal.textColor = Color.white;
+
+        textStyle = new GUIStyle(GUI.skin.label) { fontSize = 13 };
+        textStyle.normal.textColor = new Color(0.90f, 0.92f, 0.95f);
+
+        mutedStyle = new GUIStyle(GUI.skin.label) { fontSize = 12 };
+        mutedStyle.normal.textColor = new Color(0.64f, 0.68f, 0.73f);
+
+        sectionStyle = new GUIStyle(GUI.skin.label)
+        {
+            fontSize = 11,
+            fontStyle = FontStyle.Bold,
+            alignment = TextAnchor.MiddleLeft
+        };
+        sectionStyle.normal.textColor = new Color(0.76f, 0.80f, 0.85f);
+
+        orbitalStyle = new GUIStyle(GUI.skin.button)
+        {
+            fontSize = 12,
+            fixedHeight = 27f,
+            alignment = TextAnchor.MiddleCenter
+        };
+        orbitalStyle.normal.background = cardTexture;
+        orbitalStyle.normal.textColor = new Color(0.85f, 0.88f, 0.92f);
+        orbitalStyle.hover.background = selectedTexture;
+        orbitalStyle.active.background = selectedTexture;
+        orbitalStyle.onNormal.background = selectedTexture;
+        orbitalStyle.onNormal.textColor = Color.white;
+        orbitalStyle.onHover.background = selectedTexture;
+        orbitalStyle.onHover.textColor = Color.white;
+    }
+
+    static Texture2D MakeTexture(Color color)
+    {
+        var texture = new Texture2D(1, 1, TextureFormat.RGBA32, false)
+        {
+            hideFlags = HideFlags.HideAndDontSave
+        };
+        texture.SetPixel(0, 0, color);
+        texture.Apply();
+        return texture;
+    }
+
+    void OnDestroy()
+    {
+        if (panelTexture) Destroy(panelTexture);
+        if (cardTexture) Destroy(cardTexture);
+        if (selectedTexture) Destroy(selectedTexture);
+        if (accentTexture) Destroy(accentTexture);
     }
 }

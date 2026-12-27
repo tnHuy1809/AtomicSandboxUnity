@@ -88,7 +88,12 @@ public class ParametersPanel : MonoBehaviour
         Control(c, "Wall loss", "", 0f, 1f, WallLoss, v => WallLoss = v, decimals: 2);
         var row = Box(c, "row");
         pauseButton = Btn(row, "Pause", "btn", ToggleRunning);
-        Btn(row, "Reset", "btn", () => { elapsedFs = 0; ResetClicked?.Invoke(); });
+        Btn(row, "Reset", "btn", () =>
+        {
+            elapsedFs = 0;
+            Debug.Log("Applied parameter 'Reset': elapsed time set to 0 fs.", this);
+            ResetClicked?.Invoke();
+        });
         status = Text(row, "● Running", "status");
 
         var launchVelocityControl = Box(c, "launch-velocity-control");
@@ -115,14 +120,24 @@ public class ParametersPanel : MonoBehaviour
             velocityField.RemoveFromClassList("invalid");
         }
 
+        void LogLaunchVelocity()
+        {
+            Debug.Log($"Applied parameter 'Launch velocity': {LaunchVelocity:0.##} Å/fs.", this);
+        }
+
         velocitySlider.RegisterValueChangedCallback(e => SetLaunchVelocity(e.newValue));
+        velocitySlider.RegisterCallback<PointerUpEvent>(_ => LogLaunchVelocity());
         velocityField.RegisterValueChangedCallback(e =>
         {
             bool valid = float.TryParse(e.newValue, NumberStyles.Float,
                 CultureInfo.InvariantCulture, out float value)
                 && !float.IsNaN(value) && !float.IsInfinity(value)
                 && value >= MinLaunchVelocity && value <= MaxLaunchVelocity;
-            if (valid) SetLaunchVelocity(value);
+            if (valid)
+            {
+                SetLaunchVelocity(value);
+                LogLaunchVelocity();
+            }
             else velocityField.AddToClassList("invalid");
         });
         velocityField.RegisterCallback<FocusInEvent>(_ => Typing = true);
@@ -203,6 +218,7 @@ public class ParametersPanel : MonoBehaviour
             b = Btn(size, s + "x", "segment", () =>
             {
                 ChamberScale = s;
+                Debug.Log($"Applied parameter 'Chamber scale': {s}x.", this);
                 foreach (var other in size.Children()) other.EnableInClassList("active", other == b);
                 UpdateDerived();
                 ChamberScaleChanged?.Invoke(s);
@@ -252,6 +268,7 @@ public class ParametersPanel : MonoBehaviour
     private void ToggleRunning()
     {
         Running = !Running;
+        Debug.Log($"Applied parameter 'Simulation state': {(Running ? "Running" : "Paused")}.", this);
         if (pauseButton != null) pauseButton.text = Running ? "Pause" : "Play";
         if (status == null) return;
         status.text = Running ? "● Running" : "● Paused";
@@ -325,12 +342,21 @@ public class ParametersPanel : MonoBehaviour
             field.RemoveFromClassList("invalid");
             if (volume != null) UpdateDerived();
         }
+        void LogAppliedValue()
+        {
+            string suffix = string.IsNullOrEmpty(unit) ? "" : $" {unit}";
+            Debug.Log($"Applied parameter '{name}': {validValue.ToString(format, CultureInfo.InvariantCulture)}{suffix}.", this);
+        }
         slider.RegisterValueChangedCallback(e => Set(e.newValue));
+        slider.RegisterCallback<PointerUpEvent>(_ => LogAppliedValue());
         field.RegisterValueChangedCallback(e =>
         {
             if (float.TryParse(e.newValue, NumberStyles.Float, CultureInfo.InvariantCulture, out var v)
                 && !float.IsNaN(v) && !float.IsInfinity(v) && v >= min && v <= max)
+            {
                 Set(v);
+                LogAppliedValue();
+            }
             else
                 RestoreValidValue();
         });

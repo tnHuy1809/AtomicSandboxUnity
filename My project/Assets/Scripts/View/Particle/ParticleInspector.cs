@@ -25,24 +25,30 @@ public class ParticleInspector : MonoBehaviour
         panel = new VisualElement();
         panel.style.position = Position.Absolute;
         panel.style.left = panel.style.top = 10;
-        panel.style.width = 220;
-        panel.style.paddingLeft = panel.style.paddingRight = 10;
-        panel.style.paddingTop = panel.style.paddingBottom = 8;
-        panel.style.backgroundColor = new Color(0.04f, 0.05f, 0.06f, 0.92f);
+        panel.style.width = 252;
+        panel.AddToClassList("inspector-panel");
         panel.RegisterCallback<PointerEnterEvent>(_ => PointerOver = true);
         panel.RegisterCallback<PointerLeaveEvent>(_ => PointerOver = false);
         document.rootVisualElement.Add(panel);
 
-        title = AddText("", 14);
-        mass = AddText("", 11);
-        charge = AddText("", 11);
-        diameter = AddText("", 11);
-        position = AddText("", 11);
-        speed = AddText("", 11);
-        AddText("Chuột trái: xoay · Cuộn: zoom · Esc: thoát", 9);
+        var header = new VisualElement();
+        header.AddToClassList("inspector-head");
+        panel.Add(header);
+        title = AddText(header, "", "inspector-title");
+
+        var body = new VisualElement();
+        body.AddToClassList("inspector-body");
+        panel.Add(body);
+        mass = AddText(body, "", "inspector-value");
+        charge = AddText(body, "", "inspector-value");
+        diameter = AddText(body, "", "inspector-value");
+        position = AddText(body, "", "inspector-value");
+        speed = AddText(body, "", "inspector-value");
+        AddText(body, "Chuột trái: xoay · Cuộn: zoom · Esc: thoát", "inspector-hint");
 
         var close = new Button(chamberCamera.Unfocus) { text = "Bỏ khóa" };
-        panel.Add(close);
+        close.AddToClassList("inspector-close");
+        body.Add(close);
         Hide();
     }
 
@@ -74,13 +80,11 @@ public class ParticleInspector : MonoBehaviour
         PointerOver = false;
     }
 
-    Label AddText(string text, int size)
+    static Label AddText(VisualElement parent, string text, string className)
     {
         var label = new Label(text);
-        label.style.color = Color.white;
-        label.style.fontSize = size;
-        label.style.whiteSpace = WhiteSpace.Normal;
-        panel.Add(label);
+        label.AddToClassList(className);
+        parent.Add(label);
         return label;
     }
 }

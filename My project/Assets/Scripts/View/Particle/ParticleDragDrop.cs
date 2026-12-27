@@ -18,7 +18,6 @@ public class ParticleDragDrop : MonoBehaviour
     public IReadOnlyList<ParticleView> Views => views;
 
     readonly List<ParticleView> views = new();
-    readonly List<VisualElement> slots = new();
     VisualElement activeSlot;
     ParticleView ghost;
 
@@ -31,22 +30,33 @@ public class ParticleDragDrop : MonoBehaviour
             return;
         }
 
-        document.rootVisualElement.Query<VisualElement>().ForEach(element =>
-        {
-            if (string.IsNullOrEmpty(element.name)
-                || !element.name.EndsWith("-slot", StringComparison.Ordinal)) return;
-
-            slots.Add(element);
-            element.RegisterCallback<PointerDownEvent>(e => OnDown(element, e));
-            element.RegisterCallback<PointerMoveEvent>(OnMove);
-            element.RegisterCallback<PointerUpEvent>(OnUp);
-            element.RegisterCallback<PointerCaptureOutEvent>(_ => Cancel());
-        });
-        if (slots.Count == 0) { Debug.LogError("Không tìm thấy particle slot"); return; }
+        var root = document.rootVisualElement;
+        root.RegisterCallback<PointerDownEvent>(OnRootDown, TrickleDown.TrickleDown);
+        // root.RegisterCallback<PointerMoveEvent>(OnMove, TrickleDown.TrickleDown);
+        // root.RegisterCallback<PointerUpEvent>(OnUp, TrickleDown.TrickleDown);
+        // root.RegisterCallback<PointerCaptureOutEvent>(e =>
+        // {
+        //     if (e.target == activeSlot) Cancel();
+        // });
 
         parameters.ResetClicked += Clear;
         if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
         fieldView.Source = () => Particles.Select(p => (p.Position, p.Charge));
+    }
+
+    void OnRootDown(PointerDownEvent e)
+    {
+        var element = e.target as VisualElement;
+        while (element != null && element != document.rootVisualElement)
+        {
+            if (!string.IsNullOrEmpty(element.name)
+                && element.name.EndsWith("-slot", StringComparison.Ordinal))
+            {
+                OnDown(element, e);
+                return;
+            }
+            element = element.parent;
+        }
     }
 
     void OnDestroy()
@@ -58,6 +68,7 @@ public class ParticleDragDrop : MonoBehaviour
 
     void OnDown(VisualElement source, PointerDownEvent e)
     {
+        Debug.Log($"Down {source.name}, launch={parameters.LaunchMode}, ghost={ghost}");
         if (e.button != 0 || ghost) return;
         if (parameters.LaunchMode)
         {
@@ -76,6 +87,9 @@ public class ParticleDragDrop : MonoBehaviour
         }
 
         activeSlot = source;
+        activeSlot.RegisterCallback<PointerMoveEvent>(OnMove);
+        activeSlot.RegisterCallback<PointerUpEvent>(OnUp);
+        activeSlot.RegisterCallback<PointerCaptureOutEvent>(OnCaptureOut);
         activeSlot.CapturePointer(e.pointerId);
         ghost = Instantiate(prefab, WorldPoint(e.position), Quaternion.identity);
     }
@@ -87,6 +101,7 @@ public class ParticleDragDrop : MonoBehaviour
 
     void OnUp(PointerUpEvent e)
     {
+        Debug.Log($"Up ghost={ghost}, pick={activeSlot?.panel.Pick(e.position)}");
         if (!ghost || activeSlot == null || e.button != 0) return;
 
         if (activeSlot.panel.Pick(e.position) == null)   // không thả lên UI
@@ -114,17 +129,27 @@ public class ParticleDragDrop : MonoBehaviour
             ghost.Bind(particle);
             Particles.Add(particle);
             views.Add(ghost);
+            Debug.Log($"Created particle '{particle.Id}' at {particle.Position}.", this);
             ghost = null;
             UpdateComposition();
         }
-        activeSlot.ReleasePointer(e.pointerId);
+        var slot = activeSlot;
         Cancel();
+        slot.ReleasePointer(e.pointerId);
     }
+
+    void OnCaptureOut(PointerCaptureOutEvent e) => Cancel();
 
     void Cancel()
     {
         if (ghost) Destroy(ghost.gameObject);
         ghost = null;
+        if (activeSlot == null) return;
+
+        activeSlot.UnregisterCallback<PointerMoveEvent>(OnMove);
+        activeSlot.UnregisterCallback<PointerUpEvent>(OnUp);
+        activeSlot.UnregisterCallback<PointerCaptureOutEvent>(OnCaptureOut);
+        activeSlot = null;
     }
 
     void Clear()
@@ -201,6 +226,7 @@ public class ParticleDragDrop : MonoBehaviour
         view.Bind(particle);
         Particles.Add(particle);
         views.Add(view);
+        Debug.Log($"Created particle '{particle.Id}' at {particle.Position} with velocity {particle.Velocity}.", this);
         UpdateComposition();
     }
 
@@ -246,10 +272,16 @@ public class ParticleDragDrop : MonoBehaviour
 
     public Particle FormHydrogen(Particle p, Particle e)
     {
-        float mass = p.Mass + e.Mass;
+        var definition = ParticleCatalog.Find("hydrogen");
+        float mass = definition != null ? definition.mass : p.Mass + e.Mass;
         var h = new Particle
         {
-            Id = "hydrogen", DisplayName = "H", Mass = mass, Charge = 0f, Diameter = 1.06f,
+            Id = definition?.id ?? "hydrogen",
+            DisplayName = definition?.label ?? "Hydrogen",
+            Mass = mass,
+            Charge = definition?.charge ?? 0f,
+            Diameter = definition?.displayDiameter ?? 1.06f,
+            MeshImagePath = definition?.meshImage,
             Position = (p.Position * p.Mass + e.Position * e.Mass) / mass,
             Velocity = (p.Velocity * p.Mass + e.Velocity * e.Mass) / mass
         };
@@ -259,6 +291,7 @@ public class ParticleDragDrop : MonoBehaviour
         view.Bind(h);
         Particles.Add(h);
         views.Add(view);
+        Debug.Log($"Created particle '{h.Id}' by combining an electron and a proton at {h.Position}.", this);
         return h;
     }
 }

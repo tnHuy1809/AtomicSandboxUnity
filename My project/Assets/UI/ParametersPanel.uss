@@ -2,31 +2,31 @@
 Label {
     margin: 0;
     padding: 0;
-    color: rgb(180, 188, 200);
+    color: rgb(194, 201, 210);
     font-size: 10px;
 }
 
 Button {
     margin: 0;
     padding: 0 10px;
-    color: rgb(226, 232, 240);
+    color: rgb(232, 235, 239);
     font-size: 10px;
-    background-color: rgb(28, 32, 40);
+    background-color: rgb(42, 48, 56);
     border-width: 1px;
-    border-color: rgb(52, 59, 71);
+    border-color: rgb(71, 79, 89);
     border-radius: 4px;
     transition-duration: 0.15s;
     transition-property: background-color, border-color, color;
 }
 
 Button:hover {
-    border-color: rgb(100, 116, 139);
-    background-color: rgb(38, 44, 56);
+    border-color: rgb(145, 155, 167);
+    background-color: rgb(57, 65, 75);
     color: rgb(255, 255, 255);
 }
 
 Button:active {
-    background-color: rgb(22, 26, 33);
+    background-color: rgb(34, 39, 46);
 }
 
 /* ================= SIDEBAR PANEL ================= */
@@ -35,9 +35,9 @@ Button:active {
     top: 0;
     right: 0;
     width: 248px;
-    background-color: rgba(15, 18, 24, 0.96);
+    background-color: rgba(27, 32, 38, 0.97);
     border-left-width: 1px;
-    border-color: rgb(42, 48, 60);
+    border-color: rgb(70, 78, 88);
 }
 
 .head {
@@ -45,9 +45,9 @@ Button:active {
     justify-content: space-between;
     align-items: center;
     padding: 10px 12px;
-    background-color: rgb(20, 24, 32);
+    background-color: rgb(37, 43, 50);
     border-bottom-width: 1px;
-    border-color: rgb(42, 48, 60);
+    border-color: rgb(70, 78, 88);
 }
 
 .h1 {
@@ -73,9 +73,9 @@ Button:active {
 .section {
     margin-top: 8px;
     padding: 10px;
-    background-color: rgb(21, 25, 33);
+    background-color: rgb(35, 41, 48);
     border-width: 1px;
-    border-color: rgb(38, 44, 56);
+    border-color: rgb(57, 65, 74);
     border-radius: 6px;
 }
 
@@ -83,7 +83,7 @@ Button:active {
     font-size: 9px;
     -unity-font-style: bold;
     letter-spacing: 1.2px;
-    color: rgb(148, 163, 184);
+    color: rgb(175, 184, 194);
     margin-bottom: 6px;
 }
 
@@ -125,10 +125,10 @@ Button:active {
 }
 
 .field .unity-text-input {
-    background-color: rgb(12, 14, 19);
+    background-color: rgb(19, 23, 28);
     color: rgb(241, 245, 249);
     border-width: 1px;
-    border-color: rgb(46, 53, 66);
+    border-color: rgb(59, 67, 77);
     border-radius: 4px;
     padding: 2px 6px;
     -unity-text-align: middle-right;
@@ -136,12 +136,12 @@ Button:active {
 }
 
 .field:hover .unity-text-input {
-    border-color: rgb(71, 85, 105);
+    border-color: rgb(129, 140, 152);
 }
 
 .field:focus .unity-text-input {
-    border-color: rgb(96, 165, 250);
-    background-color: rgb(16, 20, 28);
+    border-color: rgb(182, 192, 203);
+    background-color: rgb(28, 33, 39);
 }
 
 .field.invalid .unity-text-input {
@@ -164,7 +164,7 @@ Button:active {
 
 .unity-base-slider__tracker {
     height: 4px;
-    background-color: rgb(38, 44, 56);
+    background-color: rgb(59, 67, 77);
     border-width: 0;
     border-radius: 2px;
 }
@@ -172,7 +172,7 @@ Button:active {
 .unity-base-slider__dragger {
     width: 12px;
     height: 12px;
-    background-color: rgb(226, 232, 240);
+    background-color: rgb(203, 211, 220);
     border-radius: 6px;
     border-width: 1px;
     border-color: rgb(15, 18, 24);
@@ -180,7 +180,7 @@ Button:active {
 }
 
 .unity-base-slider__dragger:hover {
-    background-color: rgb(96, 165, 250);
+    background-color: rgb(238, 241, 244);
 }
 
 /* ================= BUTTONS, SEGMENTS & STATES ================= */
@@ -190,9 +190,9 @@ Button:active {
 }
 
 .btn.active {
-    background-color: rgb(37, 56, 82);
-    border-color: rgb(96, 165, 250);
-    color: rgb(219, 234, 254);
+    background-color: rgb(69, 78, 89);
+    border-color: rgb(179, 190, 202);
+    color: rgb(246, 248, 250);
 }
 
 .status {
@@ -229,9 +229,9 @@ Button:active {
 }
 
 .segment.active {
-    background-color: rgb(37, 56, 82);
-    border-color: rgb(96, 165, 250);
-    color: rgb(219, 234, 254);
+    background-color: rgb(69, 78, 89);
+    border-color: rgb(179, 190, 202);
+    color: rgb(246, 248, 250);
 }
 
 .state {
@@ -243,7 +243,7 @@ Button:active {
     border-radius: 4px;
     font-size: 9px;
     color: rgb(203, 213, 225);
-    background-color: rgba(71, 85, 105, 0.15);
+    background-color: rgba(133, 145, 158, 0.16);
 }
 
 .state.positive {
