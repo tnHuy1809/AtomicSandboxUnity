@@ -35,7 +35,8 @@ public class AtomRealView : MonoBehaviour
 
     AtomDef atom;
     ParticleSystem ps;
-    Transform nucleus;
+    Transform nucleusRoot;
+    Material protonMaterial, neutronMaterial;
     float scale = 2.5f; // đơn vị Unity trên 1 Å
     float yaw, pitch, pending;
     int next;
@@ -83,11 +84,7 @@ public class AtomRealView : MonoBehaviour
         
         go.GetComponent<ParticleSystemRenderer>().material = new Material(Shader.Find("Atom/Dot"));
 
-        var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
-        Destroy(sphere.GetComponent<Collider>());
-        sphere.GetComponent<Renderer>().material =
-            new Material(Shader.Find("Sprites/Default")) { color = new Color(1f, 0.4f, 0.3f) };
-        nucleus = sphere.transform;
+        BuildNucleus();
     }
 
     void Update()
@@ -154,7 +151,61 @@ public class AtomRealView : MonoBehaviour
         }
         ps.SetParticles(dots, used);
 
-        nucleus.localScale = Vector3.one * (atom.nucleusDiameter * scale);
+        if (nucleusRoot)
+        {
+            nucleusRoot.position = Vector3.zero;
+            nucleusRoot.rotation = rot;
+            nucleusRoot.localScale = Vector3.one * scale;
+        }
+    }
+
+    void BuildNucleus()
+    {
+        int protonCount = Mathf.Max(0, atom.protons);
+        int neutronCount = Mathf.Max(0, atom.neutrons);
+        int nucleonCount = protonCount + neutronCount;
+        if (nucleonCount == 0 || atom.nucleusDiameter <= 0f) return;
+
+        nucleusRoot = new GameObject($"{atom.id} nucleus").transform;
+        Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
+                     ?? Shader.Find("Unlit/Color")
+                     ?? Shader.Find("Sprites/Default");
+        protonMaterial = new Material(shader) { color = new Color(0.95f, 0.18f, 0.16f) * brightness };
+        neutronMaterial = new Material(shader) { color = Color.white * brightness };
+
+        float nucleusRadius = atom.nucleusDiameter * 0.5f;
+        int shellCount = Mathf.CeilToInt(Mathf.Pow(nucleonCount, 1f / 3f));
+        float nucleonDiameter = atom.nucleusDiameter / shellCount;
+        float goldenAngle = Mathf.PI * (3f - Mathf.Sqrt(5f));
+        int seed = unchecked(atom.protons * 73856093 ^ atom.neutrons * 19349663);
+        var random = new System.Random(seed);
+
+        for (int i = 0; i < nucleonCount; i++)
+        {
+            float y = 1f - 2f * (i + 0.5f) / nucleonCount;
+            float planarRadius = Mathf.Sqrt(Mathf.Max(0f, 1f - y * y));
+            float angle = i * goldenAngle;
+            Vector3 direction = new Vector3(
+                planarRadius * Mathf.Cos(angle), y, planarRadius * Mathf.Sin(angle));
+
+            // Discrete concentric shells grow with the cube root of the nucleon count.
+            int shell = Mathf.Min(shellCount - 1,
+                Mathf.FloorToInt(Mathf.Pow((i + 0.5f) / nucleonCount, 1f / 3f) * shellCount));
+            float jitter = ((float)random.NextDouble() - 0.5f) * nucleonDiameter * 0.08f;
+            float outerCenterRadius = Mathf.Max(0f, nucleusRadius - nucleonDiameter * 0.5f);
+            float radius = Mathf.Clamp(outerCenterRadius * (shell + 1f) / shellCount + jitter,
+                0f, Mathf.Max(0f, nucleusRadius - nucleonDiameter * 0.5f));
+
+            bool isProton = Mathf.FloorToInt((i + 1f) * protonCount / nucleonCount)
+                          > Mathf.FloorToInt(i * protonCount / (float)nucleonCount);
+            var sphere = GameObject.CreatePrimitive(PrimitiveType.Sphere);
+            sphere.name = isProton ? $"Proton {i + 1}" : $"Neutron {i + 1}";
+            Destroy(sphere.GetComponent<Collider>());
+            sphere.transform.SetParent(nucleusRoot, false);
+            sphere.transform.localPosition = direction * radius;
+            sphere.transform.localScale = Vector3.one * nucleonDiameter;
+            sphere.GetComponent<Renderer>().sharedMaterial = isProton ? protonMaterial : neutronMaterial;
+        }
     }
 
     void OnGUI()
@@ -284,5 +335,8 @@ public class AtomRealView : MonoBehaviour
         if (cardTexture) Destroy(cardTexture);
         if (selectedTexture) Destroy(selectedTexture);
         if (accentTexture) Destroy(accentTexture);
+        if (nucleusRoot) Destroy(nucleusRoot.gameObject);
+        if (protonMaterial) Destroy(protonMaterial);
+        if (neutronMaterial) Destroy(neutronMaterial);
     }
 }
