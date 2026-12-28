@@ -29,6 +29,7 @@ public class ParticleSelector : MonoBehaviour
 
     /// Hạt được chọn gần nhất, null nếu không chọn hạt nào.
     public ParticleView Selected => selection.Count > 0 ? selection[^1] : null;
+    public static bool IsDragging { get; private set; }
 
     void Start() // sau khi CreativeBar đã dựng UI
     {
@@ -69,6 +70,7 @@ public class ParticleSelector : MonoBehaviour
             pointerCanSelect = !overUI;
             pressed = hovered;
             dragging = false;
+            IsDragging = false;
 
             if (pressed)
             {
@@ -85,6 +87,7 @@ public class ParticleSelector : MonoBehaviour
             if (!dragging && Vector2.Distance(pointerDownPosition, pointer) > clickDragThreshold)
             {
                 dragging = true;
+                IsDragging = true;
                 if (!selection.Contains(pressed)) SelectOnly(pressed);
                 dragStartPosition = pressed.transform.position;
                 dragOrigins.Clear();
@@ -112,6 +115,7 @@ public class ParticleSelector : MonoBehaviour
             pointerCanSelect = false;
             pressed = null;
             dragging = false;
+            IsDragging = false;
             dragOrigins.Clear();
         }
 
@@ -128,6 +132,8 @@ public class ParticleSelector : MonoBehaviour
             Place(labels[i], i < particles.Views.Count ? particles.Views[i] : null, cam);
         PlaceFocusRing(chamberCamera.Target ? chamberCamera.Target.GetComponent<ParticleView>() : null, cam);
     }
+
+    void OnDisable() => IsDragging = false;
 
     void SelectOnly(ParticleView view)
     {

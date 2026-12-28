@@ -121,6 +121,8 @@ public class DragDrop : MonoBehaviour
             }
 
             ghost.Bind(particle);
+            if (id == "electron" || id == "proton" || id == "neutron")
+            particle.SpinZ = Particle.RandomSpin();
             Particles.Add(particle);
             views.Add(ghost);
             Debug.Log($"Created particle '{particle.Id}' at {particle.Position}.", this);
@@ -231,6 +233,8 @@ public class DragDrop : MonoBehaviour
         };
         var view = Instantiate(prefab, position, Quaternion.identity);
         view.Bind(particle);
+        if (id == "electron" || id == "proton" || id == "neutron")
+        particle.SpinZ = Particle.RandomSpin();
         Particles.Add(particle);
         views.Add(view);
         Debug.Log($"Created particle '{particle.Id}' at {particle.Position} with velocity {particle.Velocity}.", this);
@@ -289,6 +293,8 @@ public class DragDrop : MonoBehaviour
             Charge = definition?.charge ?? 0f,
             Diameter = definition?.displayDiameter ?? 1.06f,
             MeshImagePath = definition?.meshImage,
+            ElectronSpin = e.SpinZ,
+            ProtonSpin = p.SpinZ,
             Position = (p.Position * p.Mass + e.Position * e.Mass) / mass,
             Velocity = (p.Velocity * p.Mass + e.Velocity * e.Mass) / mass
         };
@@ -296,8 +302,10 @@ public class DragDrop : MonoBehaviour
         Remove(views.Find(v => v.Model == e));
         var view = Instantiate(prefab, h.Position, Quaternion.identity);
         view.Bind(h);
+        
         Particles.Add(h);
         views.Add(view);
+        UpdateComposition();
         Debug.Log($"Created particle '{h.Id}' by combining an electron and a proton at {h.Position}.", this);
         return h;
     }

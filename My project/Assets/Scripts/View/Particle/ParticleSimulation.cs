@@ -10,8 +10,8 @@ public class ParticleSimulation : MonoBehaviour
     [SerializeField] DragDrop particles;
     [SerializeField] ParametersPanel panel;
     [SerializeField] SimulationChamber chamber;
-
     [SerializeField] Radiation radiation;
+    [SerializeField] bool radiationOn = true; // tắt khi kiểm tra Coulomb
 
     void Update()
     {
@@ -23,12 +23,20 @@ public class ParticleSimulation : MonoBehaviour
         if (steps <= 0) return;
         float dt = total / steps;
 
-        for (int i = 0; i < steps; i++) { Step(dt); radiation.Apply(dt); }
+        for (int i = 0; i < steps; i++)
+        {
+            Step(dt);
+            if (radiationOn && !ParticleSelector.IsDragging) radiation.Apply(dt);
+        }
     }
 
+    // Leapfrog: drift nửa bước → tính lực → kick → drift nửa bước
     void Step(float dt)
     {
         var list = particles.Particles;
+        float half = 0.5f * dt;
+
+        foreach (var p in list) p.Drift(half);
 
         for (int i = 0; i < list.Count; i++)
             for (int j = i + 1; j < list.Count; j++)
@@ -41,20 +49,34 @@ public class ParticleSimulation : MonoBehaviour
                 b.AddForce(-f);   // định luật III Newton
             }
 
-        Vector3 center = chamber.transform.position;
-        Vector3 half = chamber.Size * 0.5f;
-
         foreach (var p in list)
         {
-            p.Step(dt);
-            if (p.Id == "neutrino") continue;
-            for (int k = 0; k < 3; k++)   // bật lại ở thành buồng
-            {
-                float x = p.Position[k] - center[k];
-                if (Mathf.Abs(x) <= half[k]) continue;
-                p.Position[k] = center[k] + Mathf.Sign(x) * half[k];
-                p.Velocity[k] = -Mathf.Sign(x) * Mathf.Abs(p.Velocity[k]) * (1f - panel.WallLoss);
-            }
+            p.Kick(dt);
+            p.Drift(half);
+            if (p.Id != "neutrino") Bounce(p);
+            p.Record();
         }
+    }
+
+    void Bounce(Particle p)
+    {
+        Vector3 center = chamber.transform.position;
+        Vector3 size = chamber.Size * 0.5f;
+
+        for (int k = 0; k < 3; k++)
+        {
+            float x = p.Position[k] - center[k];
+            if (Mathf.Abs(x) <= size[k]) continue;
+            p.Position[k] = center[k] + Mathf.Sign(x) * size[k];
+            p.Velocity[k] = -Mathf.Sign(x) * Mathf.Abs(p.Velocity[k]) * (1f - panel.WallLoss);
+        }
+    }
+
+    [ContextMenu("Test quỹ đạo tròn")]
+    void SpawnOrbitTest()
+    {
+        Vector3 c = chamber.transform.position;
+        particles.Spawn("proton", c, Vector3.zero);
+        particles.Spawn("electron", c + Vector3.right * 2f, Vector3.up * 11.17f);
     }
 }

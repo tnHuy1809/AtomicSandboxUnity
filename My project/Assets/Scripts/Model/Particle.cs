@@ -23,6 +23,11 @@ public class Particle
     const float TrailSpacing = 0.1f;   // Å giữa hai điểm
     const int TrailLength = 500;       // số điểm tối đa
     public int N, L, M;   // dùng cho H
+
+    public int SpinZ;                      // hạt tự do
+    public int ElectronSpin, ProtonSpin;   // dùng cho H
+
+    public static int RandomSpin() => Random.value < 0.5f ? 1 : -1;
     
 
     public void AddForce(Vector3 f) => Force += f;
@@ -38,7 +43,16 @@ public class Particle
         Record();
     }
 
-    void Record()
+    // Particle.cs: thay Step bằng hai hàm
+    public void Drift(float dt) => Position += Velocity * dt;
+
+    public void Kick(float dt)
+    {
+        if (Mass > 0f) Velocity += Force / Mass * dt;
+        Force = Vector3.zero;
+    }
+
+    public void Record()
     {
         if (Trail.Count > 0 &&
             (Position - Trail[^1]).sqrMagnitude < TrailSpacing * TrailSpacing) return;
