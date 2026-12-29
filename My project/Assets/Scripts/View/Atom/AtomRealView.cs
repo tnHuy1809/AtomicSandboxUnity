@@ -18,6 +18,7 @@ public class AtomRealView : MonoBehaviour
     [SerializeField, Min(0.01f)] float nucleonLifetime = 0.5f;
     Nucleus nucleus;
     [SerializeField] float fmPerSecond = 20f; // fm/c mỗi giây thực
+    int ionCharge;
 
     float samplesPerSecond = 2000f;
 
@@ -73,6 +74,8 @@ public class AtomRealView : MonoBehaviour
             return;
         }
 
+        ionCharge = Mathf.Max(0, Mathf.RoundToInt(AtomSceneSwitch.AtomCharge));
+
         foreach (var o in atom.orbitals)
         {
             var orbital = new Orbital(o.n, o.l, o.m, o.zeff);
@@ -85,6 +88,11 @@ public class AtomRealView : MonoBehaviour
                 electrons.Add((orbital, color, i % 2 == 0 ? 1 : -1));
                 orbitalOf.Add(name);
             }
+        }
+        for (int i = 0; i < ionCharge && electrons.Count > 0; i++)
+        {
+            electrons.RemoveAt(electrons.Count - 1);
+            orbitalOf.RemoveAt(orbitalOf.Count - 1);
         }
         electronPositions = new Vector3[electrons.Count];
         for (int i = 0; i < electrons.Count; i++)

@@ -14,6 +14,7 @@ public class PhotonSystem : MonoBehaviour
     [SerializeField] float outsideMargin = 10f;  // Å
     [SerializeField] float trailTime = 0.4f;     // giây
     [SerializeField] float width = 0.15f;
+    [SerializeField] Photoionization ionization;
 
     const int Points = 240;
     const float HcEvAngstrom = 12398.42f;        // hc, eV·Å
@@ -26,6 +27,7 @@ public class PhotonSystem : MonoBehaviour
         public Color color;
         public LineRenderer wave, path;
         public Transform marker;
+        public float energy;
     }
 
     readonly List<Photon> photons = new();
@@ -105,7 +107,8 @@ public class PhotonSystem : MonoBehaviour
             end = Mathf.Max(exit + outsideMargin, 0f),
             wave = CreateLine("PhotonWave", width),
             path = CreateLine("PhotonPath", width * 0.5f),
-            marker = marker.transform
+            marker = marker.transform,
+            energy = energyEv
         });
         Debug.Log($"Created photon: energy={energyEv:0.###} eV, wavelength={lambda:0.###} Å, origin={origin}, direction={direction}.", this);
     }
@@ -122,7 +125,17 @@ public class PhotonSystem : MonoBehaviour
         for (int i = photons.Count - 1; i >= 0; i--)
         {
             Photon p = photons[i];
+            float before = Mathf.Min(p.travelled, p.end);
             p.travelled += SpeedOfLight * deltaFs;
+            float after = Mathf.Min(p.travelled, p.end);
+
+            if (after > before && ionization &&
+                ionization.TryAbsorb(p.origin, p.direction, before, after, p.energy))
+            {
+                Remove(p);
+                photons.RemoveAt(i);
+                continue;
+            }
             if (p.travelled - p.length > p.end) p.fade += Time.deltaTime;
 
             if (p.fade >= trailTime)

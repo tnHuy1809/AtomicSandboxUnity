@@ -19,6 +19,7 @@ public class Radiation : MonoBehaviour
 
     public void Apply(float dt)
     {
+        if (CaptureByIon(dt)) return;
         foreach (var e in particles.Particles)
         {
             if (e.Id != "electron") continue;
@@ -111,5 +112,59 @@ public class Radiation : MonoBehaviour
                     / Mathf.Sqrt((list[i].Position - list[j].Position).sqrMagnitude + Soft * Soft);
         }
         panel.Chart.Push(kinetic, potential, (float)photonEv);
+    }
+
+    // H đã có đoạn riêng bên dưới, ở đây chỉ xét ion +1 với Z = 2..18
+    bool CaptureByIon(float dt)
+    {
+        foreach (var view in particles.Views)
+        {
+            Particle e = view.Model;
+            if (e.Id != "electron") continue;
+
+            foreach (var ion in particles.Particles)
+            {
+                AtomDef atom = AtomCatalog.Find(ion.Id);
+                if (atom == null || Mathf.RoundToInt(ion.Charge) != 1) continue;
+                if (atom.protons < 2) continue;
+
+                Vector3 r = e.Position - ion.Position, v = e.Velocity - ion.Velocity;
+                float vr = Vector3.Dot(r, v);
+                // chỉ xét đúng lúc electron vừa qua điểm gần nhất
+                if (r.sqrMagnitude >= 25f || vr < 0f || vr - v.sqrMagnitude * dt >= 0f) continue;
+
+                float mu = ion.Mass * e.Mass / (ion.Mass + e.Mass);
+                float energy = 0.5f * mu * v.sqrMagnitude * EvPerUnit
+                            - EvPerUnit * K / Mathf.Sqrt(r.sqrMagnitude + Soft * Soft);
+                float I = IonizationCatalog.IonizationEnergy(atom.protons, 0);
+                if (float.IsInfinity(I)) continue;
+
+                if (energy <= 0f)
+                {
+                    if (Random.value >= boundDecayChance) continue;
+                }
+                else
+                {
+                    float E = Mathf.Max(energy, 0.01f);
+                    float sigma = 2.105e-6f * I * I / (E * (I + E));
+                    float b = Vector3.Cross(r, v).magnitude / Mathf.Sqrt(2f * E / EvPerUnit / mu);
+                    if (Mathf.PI * b * b >= captureBoost * sigma) continue;
+                }
+
+                ion.Velocity = (ion.Velocity * ion.Mass + e.Velocity * e.Mass) / (ion.Mass + e.Mass);
+                ion.Charge = 0f;              // đặt trước Remove để bảng thành phần đếm đúng
+                particles.Remove(view);
+
+                float released = energy + I;
+                if (released > 0f)
+                {
+                    photons.Emit(ion.Position, Random.onUnitSphere, released);
+                    photonEv += released;
+                }
+                else quantumEv += released;
+                return true;                  // danh sách đã đổi, thoát ngay
+            }
+        }
+        return false;
     }
 }

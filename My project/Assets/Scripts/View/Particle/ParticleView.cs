@@ -11,7 +11,33 @@ public class ParticleView : MonoBehaviour
     static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
     static readonly int MainTexId = Shader.PropertyToID("_MainTex");
 
-    public string DisplayName => model?.DisplayName ?? "Particle";
+    public string DisplayName
+    {
+        get
+        {
+            if (model == null) return "Particle";
+
+            var definition = ParticleCatalog.Find(model.Id);
+            string atomId = definition?.atomId;
+            AtomDef atom = !string.IsNullOrEmpty(atomId)
+                ? AtomCatalog.Find(atomId)
+                : AtomCatalog.Find(model.Id);
+            if (atom == null) return model.DisplayName;
+
+            int charge = Mathf.RoundToInt(model.Charge);
+            if (charge == 0) return atom.symbol;
+            return atom.symbol + ToSuperscriptCharge(charge);
+        }
+    }
+
+    static string ToSuperscriptCharge(int charge)
+    {
+        const string digits = "⁰¹²³⁴⁵⁶⁷⁸⁹";
+        string magnitude = Mathf.Abs(charge) == 1 ? string.Empty : Mathf.Abs(charge).ToString();
+        for (int i = 0; i < digits.Length; i++)
+            magnitude = magnitude.Replace((char)('0' + i), digits[i]);
+        return magnitude + (charge > 0 ? "⁺" : "⁻");
+    }
     public Particle Model => model;
 
     
@@ -25,8 +51,8 @@ public class ParticleView : MonoBehaviour
         var atom = string.IsNullOrEmpty(atomId) ? null : AtomCatalog.Find(atomId);
         if (atom != null)
         {
-            // Keep atom labels consistent with the scientific element name, not its symbol.
-            model.DisplayName = atom.id;
+            // Bar cards use the scientific atom id; sandbox labels use the element symbol.
+            model.DisplayName = atom.symbol;
             particleRenderer.enabled = false;
             gameObject.AddComponent<AtomCloud>().Init(model, atom);
             return;

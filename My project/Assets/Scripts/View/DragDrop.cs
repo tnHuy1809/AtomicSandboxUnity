@@ -213,7 +213,7 @@ public class DragDrop : MonoBehaviour
             {
                 p += atom.protons;
                 n += atom.neutrons;
-                e += atom.orbitals.Sum(o => o.count);
+                e += atom.protons - Mathf.RoundToInt(x.Charge);
             }
             else if (x.Id == "proton") p++;
             else if (x.Id == "neutron") n++;
@@ -223,7 +223,7 @@ public class DragDrop : MonoBehaviour
         parameters.SetComposition(Particles.Count, p, n, e, q);
     }
     
-    public void Spawn(string id, Vector3 position, Vector3 velocity)
+    public void Spawn(string id, Vector3 position, Vector3 velocity, float? chargeOverride = null)
     {
         var def = ParticleCatalog.Find(id);
         if (def == null) return;
@@ -238,7 +238,7 @@ public class DragDrop : MonoBehaviour
         var particle = new Particle
         {
             Id = id, DisplayName = def.label,
-            Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
+            Mass = def.mass, Charge = chargeOverride ?? def.charge, Diameter = def.displayDiameter,
             MeshImagePath = def.meshImage,
             Position = position, Velocity = velocity
         };

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using UnityEngine;
+using System.Linq;
 
 /// Đám mây electron cho mọi nguyên tử. Orbital và bán kính đọc từ atoms.json.
 public class AtomCloud : MonoBehaviour
@@ -10,6 +11,7 @@ public class AtomCloud : MonoBehaviour
     const float Brightness = 1f;
 
     const float Blur = 0.001f;
+    int charge;
 
     static Material material;
 
@@ -92,8 +94,18 @@ public class AtomCloud : MonoBehaviour
         bool oneElectron = atom.orbitals.Length == 1 && atom.orbitals[0].count == 1;
         if (oneElectron && n > 0)
             Add(n, l, m, 1, atom.orbitals[0].zeff);
-        else
-            foreach (var o in atom.orbitals) Add(o.n, o.l, o.m, o.count, o.zeff);
+        else foreach (var o in atom.orbitals.OrderBy(o => o.n).ThenBy(o => o.l))
+            Add(o.n, o.l, o.m, o.count, o.zeff);
+
+        charge = Mathf.RoundToInt(model.Charge);
+        for (int i = 0; i < charge && electrons.Count > 0; i++)
+            electrons.RemoveAt(electrons.Count - 1);
+
+        if (electrons.Count == 0)
+        {
+            for (int i = 0; i < Count; i++) born[i] = Time.time;
+            return;
+        }
 
         for (int i = 0; i < Count; i++)
         {
@@ -113,13 +125,21 @@ public class AtomCloud : MonoBehaviour
     {
         var cam = Camera.main;
         if (model == null || !cam) return;
-        if (model.N != n || model.L != l || model.M != m) Build();
+        if (model.N != n || model.L != l || model.M != m || Mathf.RoundToInt(model.Charge) != charge) Build();
 
         Vector3 center = model.Position;
         if (boundaryObject)
         {
             boundaryObject.transform.position = center;
             boundaryObject.transform.localScale = Vector3.one * (atom.radius * 2f);
+        }
+
+        if (electrons.Count == 0)
+        {
+            float nucleusSize = Mathf.Max(atom.nucleusDiameter, 0.01f);
+            dots[0] = Dot(center, nucleusSize, new Color(1f, 0.4f, 0.3f));
+            ps.SetParticles(dots, 1);
+            return;
         }
 
         float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward),
