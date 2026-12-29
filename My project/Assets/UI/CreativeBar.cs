@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using UnityEngine;
 using UnityEngine.UIElements;
@@ -37,6 +38,9 @@ public class CreativeBar : MonoBehaviour
     private VisualElement tabRow, fill;
     private ScrollView cards;
     private Label count;
+    private TextField searchField;
+    private string activeTab = "Particles";
+    private string searchQuery = string.Empty;
     private readonly List<VisualElement> particleCards = new();
     private readonly List<VisualElement> atomCards = new();
 
@@ -65,6 +69,17 @@ public class CreativeBar : MonoBehaviour
         var mode = Add(header, "mode");
         Add(mode, "dot");
         AddText(mode, "SANDBOX MODE", "mode-text");
+
+        var search = Add(header, "search");
+        AddText(search, "⌕", "search-icon");
+        searchField = new TextField { name = "bar-search" };
+        searchField.AddToClassList("search-field");
+        search.Add(searchField);
+        searchField.RegisterValueChangedCallback(e =>
+        {
+            searchQuery = e.newValue.Trim();
+            RefreshCards();
+        });
 
         var close = new Button { text = "▼" };
         close.AddToClassList("toggle");
@@ -172,37 +187,54 @@ public class CreativeBar : MonoBehaviour
                 continue;
             }
 
+            string avatarPath = string.IsNullOrWhiteSpace(particle.image)
+                ? $"avt/{atom.protons} · {atom.id}"
+                : particle.image;
+
             atomCards.Add(CreateCard(
                 new VisualElement { name = particle.id + "-slot" },
                 particle.label,
-                particle.image));
+                avatarPath));
         }
     }
 
     private void Show(string tab)
     {
+        activeTab = tab;
         foreach (var t in tabRow.Children())
             t.EnableInClassList("tab--active", t.name == tab);
 
+        RefreshCards();
+    }
+
+    private void RefreshCards()
+    {
         cards.Clear();
         cards.scrollOffset = Vector2.zero;
 
-        if (tab == "Particles")
+        List<VisualElement> source = activeTab == "Particles" ? particleCards
+            : activeTab == "Atom" ? atomCards : null;
+        if (source == null)
         {
-            // Dùng lại card cũ để giữ sự kiện kéo thả
-            foreach (var card in particleCards) cards.Add(card);
-            count.text = particleCards.Count == 0
-                ? "EMPTY"
-                : $"{particleCards.Count:00} PARTICLES";
+            count.text = "EMPTY";
+            return;
         }
-        else if (tab == "Atom")
+
+        int shown = 0;
+        foreach (var card in source)
         {
-            foreach (var card in atomCards) cards.Add(card);
-            count.text = atomCards.Count == 0
-                ? "EMPTY"
-                : $"{atomCards.Count:00} ATOMS";
+            string title = card.Q<Label>(className: "title")?.text ?? card.name;
+            if (!string.IsNullOrEmpty(searchQuery)
+                && title.IndexOf(searchQuery, StringComparison.OrdinalIgnoreCase) < 0
+                && card.name.IndexOf(searchQuery, StringComparison.OrdinalIgnoreCase) < 0)
+                continue;
+
+            cards.Add(card);
+            shown++;
         }
-        else count.text = "EMPTY";
+
+        string category = activeTab == "Particles" ? "PARTICLES" : "ATOMS";
+        count.text = shown == 0 ? "EMPTY" : $"{shown:00} {category}";
     }
 
     private static VisualElement CreateCard(VisualElement card, string title, string imageName)
@@ -217,6 +249,10 @@ public class CreativeBar : MonoBehaviour
             var image = new Image { image = texture, scaleMode = ScaleMode.ScaleToFit };
             image.AddToClassList("element-image");
             icon.Add(image);
+        }
+        else if (!string.IsNullOrEmpty(imageName))
+        {
+            Debug.LogWarning($"Avatar not found at Resources/{imageName}.png");
         }
 
         AddText(card, title, "title");

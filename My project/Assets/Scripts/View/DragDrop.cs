@@ -184,7 +184,9 @@ public class DragDrop : MonoBehaviour
     {
         Vector3 center = chamber.transform.position;
         Vector3 half = chamber.Size * 0.5f;
-        position = Vector3.Max(center - half, Vector3.Min(center + half, position));
+        float radius = view.Model != null ? Mathf.Max(0f, view.Model.Diameter * 0.5f) : 0f;
+        Vector3 centerLimit = Vector3.Max(Vector3.zero, half - Vector3.one * radius);
+        position = Vector3.Max(center - centerLimit, Vector3.Min(center + centerLimit, position));
         
         view.Model.Trail.Clear();
 

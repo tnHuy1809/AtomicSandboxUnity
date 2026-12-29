@@ -16,6 +16,8 @@ public class AtomRealView : MonoBehaviour
     [SerializeField] float autoRotate = 0f; // độ/giây, 0 = đứng yên
     [SerializeField] float nucleonRate = 200f;
     [SerializeField, Min(0.01f)] float nucleonLifetime = 0.5f;
+    Nucleus nucleus;
+    [SerializeField] float fmPerSecond = 20f; // fm/c mỗi giây thực
 
     float samplesPerSecond = 2000f;
 
@@ -58,7 +60,6 @@ public class AtomRealView : MonoBehaviour
     bool paused;
     int next, nextElectron, activeSamples;
     int nucNext, nucTurn, nucActive;
-    float nucPending;
 
     void Start()
     {
@@ -171,17 +172,19 @@ public class AtomRealView : MonoBehaviour
                     Mathf.Min(Count, Mathf.CeilToInt(samplesPerSecond * Lifetime)));
             }
 
-            nucPending += nucleonRate * Time.deltaTime;
-            for (; nucPending >= 1f && nucleons.Count > 0; nucPending--)
+            if (nucleus != null)
             {
-                int i = nucTurn++ % nucleons.Count;
-                Vector3 q = SampleNucleon(i);
-                nucleons[i].localPosition = q * Fm;
-                nucPoints[nucNext] = q;
-                nucProton[nucNext] = i < atom.protons;
-                nucBorn[nucNext] = visualTime;
-                nucNext = (nucNext + 1) % NucMax;
-                nucActive = Mathf.Min(nucActive + 1, NucMax);
+                nucleus.Advance(fmPerSecond * Mathf.Min(Time.deltaTime, 1f / 30f));
+                for (int i = 0; i < nucleons.Count; i++)
+                {
+                    Vector3 q = nucleus.Position[i];
+                    nucleons[i].localPosition = q * Fm;
+                    nucPoints[nucNext] = q;
+                    nucProton[nucNext] = i < atom.protons;
+                    nucBorn[nucNext] = visualTime;
+                    nucNext = (nucNext + 1) % NucMax;
+                    nucActive = Mathf.Min(nucActive + 1, NucMax);
+                }
             }
             yaw += autoRotate * Time.deltaTime;
         }
@@ -283,6 +286,7 @@ public class AtomRealView : MonoBehaviour
         neutronMaterial.SetColor("_Color", new Color(0.92f, 0.95f, 1f));
         neutronMaterial.SetFloat("_GlowIntensity", 0.25f);
 
+        nucleus = new Nucleus(z, a);        
         for (int i = 0; i < a; i++)
         {
             bool isProton = i < z;
@@ -292,7 +296,7 @@ public class AtomRealView : MonoBehaviour
             sphere.name = isProton ? $"Proton {k + 1}" : $"Neutron {k + 1}";
             Destroy(sphere.GetComponent<Collider>());
             sphere.transform.SetParent(nucleusRoot, false);
-            sphere.transform.localPosition = SampleNucleon(i) * Fm;
+            sphere.transform.localPosition = nucleus.Position[i] * Fm;
             sphere.transform.localScale = Vector3.one * (1.2f * Fm);
             sphere.GetComponent<Renderer>().sharedMaterial = isProton ? protonMaterial : neutronMaterial;
             nucleons.Add(sphere.transform);
@@ -313,20 +317,6 @@ public class AtomRealView : MonoBehaviour
         nucTrailMaterial = new Material(Shader.Find("Sprites/Default"));
         trailRenderer.sharedMaterial = nucTrailMaterial;
         trailRenderer.enableGPUInstancing = true;
-    }
-
-    Vector3 SampleNucleon(int i)
-    {
-        int a = atom.protons + atom.neutrons;
-        int k = i < atom.protons ? i : i - atom.protons;
-        int l = k < 2 ? 0 : k < 8 ? 1 : 2;
-        float b = 197.327f / Mathf.Sqrt(939f * 41f * Mathf.Pow(a, -1f / 3f));
-
-        float g = Mathf.Sqrt(-2f * Mathf.Log(1f - Random.value * 0.999999f))
-                * Mathf.Cos(2f * Mathf.PI * Random.value);
-        float t = 0.5f * g * g;
-        for (int j = 0; j <= l; j++) t -= Mathf.Log(1f - Random.value * 0.999999f);
-        return Random.onUnitSphere * (b * Mathf.Sqrt(t));
     }
 
     void OnGUI()
@@ -415,7 +405,7 @@ public class AtomRealView : MonoBehaviour
         // Clear accumulated probability samples while keeping current electron/nucleon markers.
         activeSamples = next = 0;
         nucActive = nucNext = 0;
-        pending = nucPending = 0f;
+        pending = 0f;
     }
 
     void EnsurePanelStyles()

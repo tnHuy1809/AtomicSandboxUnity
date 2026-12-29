@@ -23,12 +23,16 @@ public class ParticleSimulation : MonoBehaviour
         int steps = Mathf.CeilToInt(total / MaxStep);
         if (steps <= 0) return;
         float dt = total / steps;
+        var keys = Keyboard.current;
+        bool cameraMoving = keys != null &&
+            (keys.wKey.isPressed || keys.aKey.isPressed || keys.sKey.isPressed || keys.dKey.isPressed
+            || keys.eKey.isPressed || keys.xKey.isPressed || keys.qKey.isPressed);
+        bool pointerHeld = Mouse.current?.leftButton.isPressed == true;
 
         for (int i = 0; i < steps; i++)
         {
             Step(dt);
-            bool pointerHeld = Mouse.current?.leftButton.isPressed == true;
-            if (radiationOn && !pointerHeld && !ParticleSelector.IsDragging)
+            if (radiationOn && !pointerHeld && !cameraMoving && !ParticleSelector.IsDragging)
                 radiation.Apply(dt);
         }
     }
@@ -65,12 +69,14 @@ public class ParticleSimulation : MonoBehaviour
     {
         Vector3 center = chamber.transform.position;
         Vector3 size = chamber.Size * 0.5f;
+        float radius = Mathf.Max(0f, p.Diameter * 0.5f);
 
         for (int k = 0; k < 3; k++)
         {
             float x = p.Position[k] - center[k];
-            if (Mathf.Abs(x) <= size[k]) continue;
-            p.Position[k] = center[k] + Mathf.Sign(x) * size[k];
+            float centerLimit = Mathf.Max(0f, size[k] - radius);
+            if (Mathf.Abs(x) <= centerLimit) continue;
+            p.Position[k] = center[k] + Mathf.Sign(x) * centerLimit;
             p.Velocity[k] = -Mathf.Sign(x) * Mathf.Abs(p.Velocity[k]) * (1f - panel.WallLoss);
         }
     }

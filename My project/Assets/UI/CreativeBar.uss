@@ -7,14 +7,14 @@
 Button {
     margin: 0;
     padding: 0;
-    background-color: rgba(0,0,0,0);
+    background-color: rgba(0, 0, 0, 0);
     border-width: 0;
 }
 
 Label {
     margin: 0;
     padding: 0;
-    color: rgb(185,188,194);
+    color: rgb(255, 255, 255);
 }
 
 /* MAIN CONTAINER */
@@ -27,10 +27,10 @@ Label {
 
     padding: 0 14px 8px 14px;
 
-    background-color: rgb(17,20,24);
+    background-color: rgb(0, 0, 0);
 
     border-top-width: 1px;
-    border-color: rgb(68,74,82);
+    border-color: rgb(100, 167, 255);
     border-top-left-radius: 8px;
     border-top-right-radius: 8px;
 }
@@ -48,6 +48,46 @@ Label {
 
 .spacer {
     flex-grow: 1;
+}
+
+.search {
+    width: 172px;
+    height: 26px;
+    margin-left: 10px;
+    padding: 0 7px;
+    flex-direction: row;
+    align-items: center;
+    background-color: rgb(8, 8, 8);
+    border-width: 1px;
+    border-color: rgb(58, 64, 72);
+    border-radius: 4px;
+}
+
+.search-icon {
+    width: 17px;
+    color: rgb(145, 154, 165);
+    font-size: 16px;
+    -unity-text-align: middle-center;
+}
+
+.search-field {
+    flex-grow: 1;
+    height: 22px;
+    margin-left: 4px;
+    padding: 0;
+    color: rgb(235, 238, 242);
+    font-size: 10px;
+    background-color: rgba(0, 0, 0, 0);
+    border-width: 0;
+}
+
+.search-field .unity-base-text-field__input,
+.search-field .unity-text-input,
+.search-field .unity-text-input__input {
+    color: rgb(245, 247, 250);
+    background-color: rgb(8, 8, 8);
+    border-width: 0;
+    padding: 0;
 }
 
 /* COLLAPSED BOTTOM BAR */
@@ -99,7 +139,7 @@ Label {
     -unity-font-style: bold;
 
     color: rgb(157,164,173);
-    background-color: rgb(25,29,34);
+    background-color: rgb(5,5,5);
 
     border-width: 1px;
     border-color: rgb(55,61,69);
@@ -108,14 +148,14 @@ Label {
 
 .tab:hover {
     color: rgb(242,244,247);
-    background-color: rgb(39,44,51);
+    background-color: rgb(24,24,24);
 }
 
 .tab--active {
     height: 39px;
 
     color: rgb(248,249,251);
-    background-color: rgb(31,36,42);
+    background-color: rgb(0,0,0);
 
     border-width: 1px;
     border-color: rgb(83,91,101);
@@ -142,7 +182,7 @@ Label {
     height: 23px;
     padding: 0 9px;
 
-    background-color: rgb(19,20,23);
+    background-color: rgb(5,5,5);
 
     border-width: 1px;
     border-color: rgb(48,50,55);
@@ -172,7 +212,7 @@ Label {
 .panel {
     padding: 10px 9px;
 
-    background-color: rgb(31,36,42);
+    background-color: rgb(0,0,0);
 
     border-width: 1px;
     border-color: rgb(61,68,77);
@@ -197,7 +237,7 @@ Label {
     align-items: center;
     justify-content: center;
 
-    background-color: rgb(23,27,32);
+    background-color: rgb(8,8,8);
 
     border-width: 1px;
     border-color: rgb(49,56,64);
@@ -205,12 +245,12 @@ Label {
 }
 
 .card:hover {
-    background-color: rgb(39,45,52);
+    background-color: rgb(24,24,24);
     border-color: rgb(125,135,147);
 }
 
 .card:active {
-    background-color: rgb(48,55,63);
+    background-color: rgb(38,38,38);
     border-color: rgb(180,188,198);
 }
 
@@ -289,13 +329,13 @@ Label {
 .card--selected {
     border-width: 2px;
     border-color: rgb(190, 199, 210);
-    background-color: rgba(170, 181, 194, 0.18);
+    background-color: rgba(170, 181, 194, 0.10);
 }
 
 /* Particle inspector uses the same graphite and brushed-steel surfaces. */
 .inspector-panel {
     padding: 0;
-    background-color: rgba(27, 32, 38, 0.97);
+    background-color: rgba(0, 0, 0, 0.97);
     border-width: 1px;
     border-color: rgb(79, 87, 97);
     border-radius: 8px;
@@ -303,7 +343,7 @@ Label {
 
 .inspector-head {
     padding: 10px 12px;
-    background-color: rgb(38, 44, 51);
+    background-color: rgb(8, 8, 8);
     border-bottom-width: 1px;
     border-color: rgb(65, 73, 83);
 }
@@ -336,7 +376,7 @@ Label {
     height: 25px;
     margin-top: 10px;
     color: rgb(231, 235, 239);
-    background-color: rgb(54, 62, 71);
+    background-color: rgb(18, 18, 18);
     border-color: rgb(91, 101, 113);
     border-radius: 5px;
 }
