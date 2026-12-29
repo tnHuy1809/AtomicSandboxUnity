@@ -47,6 +47,7 @@ public class ParametersPanel : MonoBehaviour
     private const float MaxLaunchVelocity = 100f;
 
     public event System.Action<int> ChamberScaleChanged;
+    public event System.Action<bool, bool, bool> GridPlanesChanged;
     public event System.Action ResetClicked;
 
     private VisualElement panel;
@@ -225,6 +226,27 @@ public class ParametersPanel : MonoBehaviour
             });
             b.EnableInClassList("active", s == ChamberScale);
         }
+
+        var gridSection = Section(scroll, "CHAMBER GRID");
+        var xyGrid = new Toggle("XY") { value = true };
+        var xzGrid = new Toggle("XZ") { value = true };
+        var yzGrid = new Toggle("YZ") { value = true };
+        xyGrid.AddToClassList("grid-toggle");
+        xzGrid.AddToClassList("grid-toggle");
+        yzGrid.AddToClassList("grid-toggle");
+        gridSection.Add(xyGrid);
+        gridSection.Add(xzGrid);
+        gridSection.Add(yzGrid);
+
+        void ApplyGridPlanes()
+        {
+            GridPlanesChanged?.Invoke(xyGrid.value, xzGrid.value, yzGrid.value);
+            Debug.Log($"Applied parameter 'Chamber grid': XY={xyGrid.value}, XZ={xzGrid.value}, YZ={yzGrid.value}.", this);
+        }
+
+        xyGrid.RegisterValueChangedCallback(_ => ApplyGridPlanes());
+        xzGrid.RegisterValueChangedCallback(_ => ApplyGridPlanes());
+        yzGrid.RegisterValueChangedCallback(_ => ApplyGridPlanes());
 
         var m = Section(scroll, "MEASUREMENTS");
         measuredT = Line(m, "Measured temperature");

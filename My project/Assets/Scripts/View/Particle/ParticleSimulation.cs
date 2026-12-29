@@ -1,5 +1,6 @@
 using Automica.View;
 using UnityEngine;
+using UnityEngine.InputSystem;
 
 public class ParticleSimulation : MonoBehaviour
 {
@@ -26,7 +27,9 @@ public class ParticleSimulation : MonoBehaviour
         for (int i = 0; i < steps; i++)
         {
             Step(dt);
-            if (radiationOn && !ParticleSelector.IsDragging) radiation.Apply(dt);
+            bool pointerHeld = Mouse.current?.leftButton.isPressed == true;
+            if (radiationOn && !pointerHeld && !ParticleSelector.IsDragging)
+                radiation.Apply(dt);
         }
     }
 

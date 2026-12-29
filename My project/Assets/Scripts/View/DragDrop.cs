@@ -34,7 +34,9 @@ public class DragDrop : MonoBehaviour
         root.RegisterCallback<PointerDownEvent>(OnRootDown, TrickleDown.TrickleDown);
 
         parameters.ResetClicked += Clear;
+        parameters.GridPlanesChanged += ApplyGridPlanes;
         if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
+        if (chamber) chamber.SetGridPlanes(true, true, true);
         fieldView.Source = () => Particles.Select(p => (p.Position, p.Charge));
     }
 
@@ -57,7 +59,13 @@ public class DragDrop : MonoBehaviour
     {
         if (!parameters) return;
         parameters.ResetClicked -= Clear;
+        parameters.GridPlanesChanged -= ApplyGridPlanes;
         if (chamber) parameters.ChamberScaleChanged -= chamber.SetScale;
+    }
+
+    void ApplyGridPlanes(bool xy, bool xz, bool yz)
+    {
+        if (chamber) chamber.SetGridPlanes(xy, xz, yz);
     }
 
     void OnDown(VisualElement source, PointerDownEvent e)
@@ -162,10 +170,11 @@ public class DragDrop : MonoBehaviour
         Rect r = activeSlot.panel.visualTree.worldBound;
         Ray ray = cam.ViewportPointToRay(new Vector3(p.x / r.width, 1f - p.y / r.height));
 
-        // mặt phẳng đi qua tâm hộp, song song màn hình
         Vector3 center = chamber.transform.position;
-        float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward), 20f);
-        Vector3 pos = ray.GetPoint(depth / Vector3.Dot(ray.direction, cam.transform.forward));
+        // Keep placement in 3D along the pointer ray, close to the camera.
+        float distanceToChamber = Vector3.Distance(cam.transform.position, center);
+        float placementDistance = Mathf.Max(cam.nearClipPlane + 0.1f, distanceToChamber * 0.9f);
+        Vector3 pos = ray.GetPoint(placementDistance);
 
         Vector3 half = chamber.Size * 0.5f;
         return Vector3.Max(center - half, Vector3.Min(center + half, pos));

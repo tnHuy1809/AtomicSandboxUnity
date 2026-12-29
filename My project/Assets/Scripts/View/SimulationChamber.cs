@@ -1,3 +1,4 @@
+using System.Collections.Generic;
 using Automica.Core;
 using UnityEngine;
 using UnityEngine.Rendering;
@@ -24,6 +25,14 @@ namespace Automica.View
         [SerializeField] float fadeEnd = 4f;
         [SerializeField, Range(0f, 1f)] float farAlpha = 0.25f;
 
+        [Header("Lưới trục")]
+        [SerializeField, Min(8f)] float targetGridPixels = 60f;
+        [SerializeField, Range(0.05f, 1f)] float gridOpacity = 0.28f;
+        [SerializeField, Range(8, 64)] int maxGridDivisionsPerHalf = 24;
+        bool showXYGrid = true;
+        bool showXZGrid = true;
+        bool showYZGrid = true;
+
         readonly LineRenderer[] edges = new LineRenderer[12];
         readonly Keyframe[] widths = new Keyframe[Points];
         readonly GradientAlphaKey[] alphas = new GradientAlphaKey[Points];
@@ -32,6 +41,10 @@ namespace Automica.View
         readonly AnimationCurve curve = new AnimationCurve();
         readonly Gradient gradient = new Gradient();
         bool missingViewWarningShown;
+        Mesh gridMesh;
+        Material gridMaterial;
+        float lastGridSpacing = -1f;
+        Vector3 lastGridSize;
 
         public Vector3 Size => baseSize * scale;
         public float MaxSide => Mathf.Max(Size.x, Size.y, Size.z);
@@ -50,6 +63,15 @@ namespace Automica.View
         {
             scale = value;
             Debug.Log("Cạnh khối: " + UnitFormatter.Length(MaxSide));
+        }
+
+        public void SetGridPlanes(bool xy, bool xz, bool yz)
+        {
+            if (showXYGrid == xy && showXZGrid == xz && showYZGrid == yz) return;
+            showXYGrid = xy;
+            showXZGrid = xz;
+            showYZGrid = yz;
+            lastGridSpacing = -1f;
         }
 
         void Awake()
@@ -107,6 +129,7 @@ namespace Automica.View
                 line.sharedMaterial = lineMaterial;
                 edges[i] = line;
             }
+            EnsureGrid();
             return true;
         }
 
@@ -129,6 +152,107 @@ namespace Automica.View
                         b[axis] = h[axis];
                         Draw(edges[e++], transform.position + a, transform.position + b);
                     }
+            UpdateGrid();
+        }
+
+        void EnsureGrid()
+        {
+            if (gridMesh != null) return;
+
+            var gridObject = new GameObject("AxisGrid");
+            gridObject.transform.SetParent(transform, false);
+            var filter = gridObject.AddComponent<MeshFilter>();
+            var renderer = gridObject.AddComponent<MeshRenderer>();
+            gridMesh = new Mesh { name = "Adaptive Axis Grid" };
+            gridMesh.MarkDynamic();
+            filter.sharedMesh = gridMesh;
+
+            Shader shader = Shader.Find("Sprites/Default")
+                         ?? Shader.Find("Universal Render Pipeline/Unlit");
+            if (shader == null)
+            {
+                Debug.LogWarning("No unlit shader found for the chamber grid.", this);
+                gridObject.SetActive(false);
+                return;
+            }
+
+            gridMaterial = new Material(shader)
+            {
+                color = new Color(0.58f, 0.61f, 0.66f, gridOpacity)
+            };
+            renderer.sharedMaterial = gridMaterial;
+            renderer.shadowCastingMode = ShadowCastingMode.Off;
+            renderer.receiveShadows = false;
+        }
+
+        void UpdateGrid()
+        {
+            if (gridMesh == null || view == null) return;
+
+            float depth = Mathf.Max(Vector3.Dot(transform.position - view.transform.position,
+                view.transform.forward), view.nearClipPlane);
+            float worldPerPixel = 2f * depth * Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad)
+                                / Mathf.Max(1, view.pixelHeight);
+            float minSpacing = MaxSide / maxGridDivisionsPerHalf;
+            float spacing = NiceSpacing(Mathf.Max(minSpacing, worldPerPixel * targetGridPixels));
+            if (Mathf.Approximately(spacing, lastGridSpacing) && lastGridSize == Size) return;
+
+            lastGridSpacing = spacing;
+            lastGridSize = Size;
+            BuildGrid(spacing);
+        }
+
+        static float NiceSpacing(float value)
+        {
+            float power = Mathf.Pow(10f, Mathf.Floor(Mathf.Log10(Mathf.Max(value, 0.0001f))));
+            float normalized = value / power;
+            float step = normalized <= 1f ? 1f : normalized <= 2f ? 2f : normalized <= 5f ? 5f : 10f;
+            return step * power;
+        }
+
+        void BuildGrid(float spacing)
+        {
+            var vertices = new List<Vector3>();
+            var indices = new List<int>();
+            Vector3 half = Size * 0.5f;
+
+            if (showXYGrid)
+            {
+                for (float x = -half.x; x <= half.x + spacing * 0.01f; x += spacing)
+                    AddGridLine(vertices, indices, new Vector3(x, -half.y, 0f), new Vector3(x, half.y, 0f));
+                for (float y = -half.y; y <= half.y + spacing * 0.01f; y += spacing)
+                    AddGridLine(vertices, indices, new Vector3(-half.x, y, 0f), new Vector3(half.x, y, 0f));
+            }
+
+            if (showXZGrid)
+            {
+                for (float x = -half.x; x <= half.x + spacing * 0.01f; x += spacing)
+                    AddGridLine(vertices, indices, new Vector3(x, 0f, -half.z), new Vector3(x, 0f, half.z));
+                for (float z = -half.z; z <= half.z + spacing * 0.01f; z += spacing)
+                    AddGridLine(vertices, indices, new Vector3(-half.x, 0f, z), new Vector3(half.x, 0f, z));
+            }
+
+            if (showYZGrid)
+            {
+                for (float y = -half.y; y <= half.y + spacing * 0.01f; y += spacing)
+                    AddGridLine(vertices, indices, new Vector3(0f, y, -half.z), new Vector3(0f, y, half.z));
+                for (float z = -half.z; z <= half.z + spacing * 0.01f; z += spacing)
+                    AddGridLine(vertices, indices, new Vector3(0f, -half.y, z), new Vector3(0f, half.y, z));
+            }
+
+            gridMesh.Clear();
+            gridMesh.SetVertices(vertices);
+            gridMesh.SetIndices(indices, MeshTopology.Lines, 0);
+            gridMesh.RecalculateBounds();
+        }
+
+        static void AddGridLine(List<Vector3> vertices, List<int> indices, Vector3 a, Vector3 b)
+        {
+            int start = vertices.Count;
+            vertices.Add(a);
+            vertices.Add(b);
+            indices.Add(start);
+            indices.Add(start + 1);
         }
 
         void Draw(LineRenderer line, Vector3 a, Vector3 b)
@@ -168,6 +292,12 @@ namespace Automica.View
             line.widthCurve = curve;
             gradient.SetKeys(colors, alphas);
             line.colorGradient = gradient;
+        }
+
+        void OnDestroy()
+        {
+            if (gridMesh != null) Destroy(gridMesh);
+            if (gridMaterial != null) Destroy(gridMaterial);
         }
     }
 }

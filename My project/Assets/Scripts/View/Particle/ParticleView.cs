@@ -25,6 +25,8 @@ public class ParticleView : MonoBehaviour
         var atom = string.IsNullOrEmpty(atomId) ? null : AtomCatalog.Find(atomId);
         if (atom != null)
         {
+            // Keep atom labels consistent with the scientific element name, not its symbol.
+            model.DisplayName = atom.id;
             particleRenderer.enabled = false;
             gameObject.AddComponent<AtomCloud>().Init(model, atom);
             return;

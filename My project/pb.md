@@ -4,7 +4,7 @@
 
 Unity project có hai scene: sandbox hạt trong buồng 3D (`SampleScene`) và chế độ quan sát electron cloud/orbital cùng cấu trúc hạt nhân (`AtomReal`). Sandbox có mô phỏng Coulomb giữa particle, field visualization, photon wave/marker, panel tham số và tương tác camera.
 
-## Cây thư mục hiện tạix
+## Cây thư mục hiện tại
 
 ```text
 AtomicSandboxUnity/                         # Git repository
@@ -64,28 +64,28 @@ AtomicSandboxUnity/                         # Git repository
 
 ## Vai trò chính của script
 
-| File                                                                     | Vai trò hiện tại                                                                                                                                                                                                                 |
-| ------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `Scripts/Model/Particle.cs`                                            | Dữ liệu particle, lực, vận tốc, vị trí, trail; bỏ cập nhật gia tốc nếu mass bằng 0.                                                                                                                                    |
-| `Assets/Catalog/ParticleCatalog.cs`                                    | Đọc `Resources/particles.json`, tra particle theo ID hoặc nguyên tử theo `atomId`.                                                                                                                                         |
-| `Assets/Catalog/AtomCatalog.cs`                                        | Đọc và cache danh sách nguyên tử từ `Resources/atoms.json`, gồm `protons` và `neutrons`.                                                                                                                             |
-| `Assets/Catalog/AtomColorCatalog.cs`                                   | Đọc màu nguyên tố từ `Resources/color.json`.                                                                                                                                                                                |
-| `Scripts/Model/Orbital.cs`                                             | Lấy mẫu phân phối vị trí electron cho orbital.                                                                                                                                                                                |
-| `Scripts/View/Particle/ParticleSimulation.cs`                          | Coulomb, tích phân chuyển động, wall loss; neutrino không bị phản xạ ở thành.                                                                                                                                            |
-| `Scripts/View/Radiation.cs`                                            | Ước lượng phát xạ hãm và bắt electron-proton; tạo hydrogen/photon và ghi năng lượng vào biểu đồ.                                                                                                                  |
-| `Scripts/View/Particle/DragDrop.cs`                                    | Tạo/xóa/kéo particle từ slot UI động, cập nhật composition, chọn particle để launch; chuyển boson sang `PhotonSystem`.                                                                                                |
-| `Scripts/View/Particle/ParticleView.cs`                                | Hiển thị particle, giữ kích thước tối thiểu theo pixel, vẽ trail và áp dụng mesh texture.                                                                                                                               |
-| `Scripts/View/Particle/ParticleLauncher.cs`                            | Phóng particle đã chọn theo tia camera; dùng launch velocity từ panel, riêng neutrino dùng vận tốc 2000.                                                                                                                  |
-| `Scripts/View/Particle/ParticleSelector.cs`                            | Hover/chọn/focus, kéo và xóa particle.                                                                                                                                                                                          |
-| `Scripts/View/Particle/ParticleInspector.cs`                           | Thông tin particle đang focus.                                                                                                                                                                                                    |
-| `Scripts/View/PhotonSystem.cs`                                         | Tính bước sóng photon từ `hc/E`, tô màu phổ gần đúng, vẽ gói sóng và cho photon di chuyển theo thời gian mô phỏng.                                                                                             |
-| `Scripts/View/Atom/AtomRealView.cs`, `AtomCloud.cs`                  | Hai cách hiển thị electron cloud Monte Carlo; AtomRealView có orbital filter/lát cắt và dựng proton/neutron thành các lớp góc vàng theo `protons`/`neutrons`, AtomCloud gắn cloud vào nguyên tử trong sandbox. |
-| `Scripts/View/Atom/AtomSceneSwitch.cs`                                 | Chuyển sang AtomReal khi bấm 1 trên nguyên tử được chọn; lưu hạt và camera để khôi phục sandbox khi quay lại.                                                                                                      |
-| `Scripts/View/ChamberCamera.cs`                                        | Free camera/orbit; điều khiển camera không bị giới hạn trong chamber.                                                                                                                                                        |
-| `Scripts/View/SimulationChamber.cs`                                    | Kích thước, scale, kiểm tra tia screen-bound và khung buồng.                                                                                                                                                                  |
-| `Scripts/View/ElectricFieldView.cs`, `BoxFieldView.cs`               | Hai cách hiển thị đường sức/trường điện.                                                                                                                                                                                 |
-| `Assets/UI/CreativeBar.cs`, `EnergyChart.cs`, `ParametersPanel.cs` | Tab Atom đọc `atoms.json` và ghép `atomId` với particle definition; các UI còn lại hiển thị danh mục, biểu đồ năng lượng và tham số.                                                                         |
-| `Assets/TutorialInfo/Scripts/Readme.cs`, `Editor/ReadmeEditor.cs`    | Scripts thông tin và custom Inspector mẫu đi kèm Unity.                                                                                                                                                                        |
+| File                                                                     | Vai trò hiện tại                                                                                                                                                                                                                                                |
+| ------------------------------------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `Scripts/Model/Particle.cs`                                            | Dữ liệu particle, lực, vận tốc, vị trí, trail; bỏ cập nhật gia tốc nếu mass bằng 0.                                                                                                                                                                   |
+| `Assets/Catalog/ParticleCatalog.cs`                                    | Đọc `Resources/particles.json`, tra particle theo ID hoặc nguyên tử theo `atomId`.                                                                                                                                                                        |
+| `Assets/Catalog/AtomCatalog.cs`                                        | Đọc và cache danh sách nguyên tử từ `Resources/atoms.json`, gồm `protons` và `neutrons`.                                                                                                                                                            |
+| `Assets/Catalog/AtomColorCatalog.cs`                                   | Đọc màu nguyên tố từ `Resources/color.json`.                                                                                                                                                                                                               |
+| `Scripts/Model/Orbital.cs`                                             | Lấy mẫu phân phối vị trí electron cho orbital.                                                                                                                                                                                                               |
+| `Scripts/View/Particle/ParticleSimulation.cs`                          | Coulomb, tích phân chuyển động, wall loss; neutrino không bị phản xạ ở thành.                                                                                                                                                                           |
+| `Scripts/View/Radiation.cs`                                            | Ước lượng phát xạ hãm và bắt electron-proton; tạo hydrogen/photon và ghi năng lượng vào biểu đồ.                                                                                                                                                 |
+| `Scripts/View/Particle/DragDrop.cs`                                    | Tạo/xóa/kéo particle từ slot UI động, cập nhật composition, chọn particle để launch; chuyển boson sang `PhotonSystem`.                                                                                                                               |
+| `Scripts/View/Particle/ParticleView.cs`                                | Hiển thị particle, giữ kích thước tối thiểu theo pixel, vẽ trail và áp dụng mesh texture.                                                                                                                                                              |
+| `Scripts/View/Particle/ParticleLauncher.cs`                            | Phóng particle đã chọn theo tia camera; dùng launch velocity từ panel, riêng neutrino dùng vận tốc 2000.                                                                                                                                                 |
+| `Scripts/View/Particle/ParticleSelector.cs`                            | Hover/chọn/focus, kéo và xóa particle.                                                                                                                                                                                                                         |
+| `Scripts/View/Particle/ParticleInspector.cs`                           | Thông tin particle đang focus.                                                                                                                                                                                                                                   |
+| `Scripts/View/PhotonSystem.cs`                                         | Tính bước sóng photon từ `hc/E`, tô màu phổ gần đúng, vẽ gói sóng và cho photon di chuyển theo thời gian mô phỏng.                                                                                                                            |
+| `Scripts/View/Atom/AtomRealView.cs`, `AtomCloud.cs`                  | Hai cách hiển thị electron cloud Monte Carlo; AtomRealView lấy mẫu electron theo orbital, hiển thị marker electron và proton/neutron cùng tàn ảnh; zoom di chuyển camera trong khoảng hữu hạn, AtomCloud gắn cloud vào nguyên tử trong sandbox. |
+| `Scripts/View/Atom/AtomSceneSwitch.cs`                                 | Chuyển sang AtomReal khi bấm 1 trên nguyên tử được chọn; lưu hạt và camera để khôi phục sandbox khi quay lại.                                                                                                                                     |
+| `Scripts/View/ChamberCamera.cs`                                        | Free camera/orbit; điều khiển camera không bị giới hạn trong chamber.                                                                                                                                                                                       |
+| `Scripts/View/SimulationChamber.cs`                                    | Kích thước, scale, kiểm tra tia screen-bound và khung buồng.                                                                                                                                                                                                 |
+| `Scripts/View/ElectricFieldView.cs`, `BoxFieldView.cs`               | Hai cách hiển thị đường sức/trường điện.                                                                                                                                                                                                                |
+| `Assets/UI/CreativeBar.cs`, `EnergyChart.cs`, `ParametersPanel.cs` | Tab Atom đọc `atoms.json` và ghép `atomId` với particle definition; các UI còn lại hiển thị danh mục, biểu đồ năng lượng và tham số.                                                                                                        |
+| `Assets/TutorialInfo/Scripts/Readme.cs`, `Editor/ReadmeEditor.cs`    | Scripts thông tin và custom Inspector mẫu đi kèm Unity.                                                                                                                                                                                                       |
 
 ## Dữ liệu ảnh
 
@@ -99,7 +99,7 @@ AtomicSandboxUnity/                         # Git repository
 - Elapsed time và các bước mô phỏng dùng cùng giới hạn frame delta `1/30 s`; thời gian hiển thị tới 9 chữ số thập phân fs.
 - Photon dùng `λ = hc/E` (`hc = 12398.42 eV·Å`); bước sóng vẽ nhân `waveScale` rồi clamp 0.5–50 Å. Tốc độ là `c = 2997.92458 Å/fs`; `outsideMargin` mặc định 10 Å.
 - AtomReal dựng phân phối electron theo orbital, nhưng photon-electron collision và cơ chế quang điện bật electron chưa được triển khai.
-- Proton/neutron trong AtomReal hiện được dựng theo dữ liệu và bố trí hình học có seed ổn định; chúng chưa chịu lực hạt nhân/Coulomb nội bộ và chưa chuyển động. Mô phỏng hợp hạch chưa được triển khai.
+- Proton/neutron trong AtomReal được lấy mẫu lại từ phân bố gần đúng và để lại tàn ảnh dạng sphere; chưa mô phỏng lực hạt nhân/Coulomb hay động lực học. Electron được lấy mẫu theo orbital. Zoom camera giữ nguyên tọa độ hạt và khoảng cách giữa chúng; marker electron được hiển thị nhỏ để dễ nhận biết ở xa. Mô phỏng hợp hạch chưa được triển khai.
 - ParticleSimulation trong SampleScene chỉ tính lực Coulomb giữa particle; chưa có lực từ, trường điện từ biến thiên theo thời gian, hoặc tương tác mạnh/yếu.
 - Launch velocity UI hiện được `ParticleLauncher` dùng; panel còn có wall-loss 0–1 và Space pause/resume nếu không nhập text.
 
@@ -654,6 +654,7 @@ public class AtomRealView : MonoBehaviour
     readonly int[] owner = new int[Count];          // chấm thuộc electron nào
     readonly float[] born = new float[Count];
     readonly ParticleSystem.Particle[] dots = new ParticleSystem.Particle[Count];
+    readonly ParticleSystem.Particle[] electronDots = new ParticleSystem.Particle[Count];
     readonly List<(Orbital orbital, Color color, int spin)> electrons = new();
     readonly List<int> visibleElectrons = new();
     readonly List<Transform> nucleons = new();
@@ -678,6 +679,7 @@ public class AtomRealView : MonoBehaviour
 
     AtomDef atom;
     ParticleSystem ps;
+    ParticleSystem electronPs;
     ParticleSystem nucPs;
     Material nucTrailMaterial;
     Transform nucleusRoot;
@@ -736,6 +738,17 @@ public class AtomRealView : MonoBehaviour
         var shape = ps.shape; shape.enabled = false;
 
         go.GetComponent<ParticleSystemRenderer>().material = new Material(Shader.Find("Atom/Dot"));
+
+        var electronObject = new GameObject("ElectronMarkers");
+        electronPs = electronObject.AddComponent<ParticleSystem>();
+        var electronMain = electronPs.main;
+        electronMain.maxParticles = electrons.Count;
+        var electronEmission = electronPs.emission;
+        electronEmission.enabled = false;
+        var electronShape = electronPs.shape;
+        electronShape.enabled = false;
+        electronObject.GetComponent<ParticleSystemRenderer>().material =
+            new Material(Shader.Find("Atom/ParticleGlow"));
 
         BuildNucleus();
     }
@@ -829,6 +842,7 @@ public class AtomRealView : MonoBehaviour
             };
         }
 
+        int liveElectronCount = 0;
         foreach (int e in visibleElectrons)
         {
             Vector3 p = rot * electronPositions[e] * scale;
@@ -837,7 +851,7 @@ public class AtomRealView : MonoBehaviour
             Color spinColor = electrons[e].spin > 0
                 ? new Color(0.25f, 0.78f, 1f)
                 : new Color(1f, 0.58f, 0.28f);
-            dots[used++] = new ParticleSystem.Particle
+            electronDots[liveElectronCount++] = new ParticleSystem.Particle
             {
                 position = p,
                 startSize = 0.18f,
@@ -847,6 +861,7 @@ public class AtomRealView : MonoBehaviour
             };
         }
         ps.SetParticles(dots, used);
+        electronPs.SetParticles(electronDots, liveElectronCount);
 
         if (nucleusRoot)
         {
@@ -886,11 +901,18 @@ public class AtomRealView : MonoBehaviour
         if (a <= 0) return;
 
         nucleusRoot = new GameObject($"{atom.id} nucleus").transform;
-        Shader shader = Shader.Find("Universal Render Pipeline/Unlit")
-                    ?? Shader.Find("Unlit/Color")
-                    ?? Shader.Find("Sprites/Default");
-        protonMaterial = new Material(shader) { color = new Color(0.95f, 0.18f, 0.16f) * brightness };
-        neutronMaterial = new Material(shader) { color = Color.white * brightness };
+        Shader shader = Shader.Find("Atom/NucleonGlow");
+        if (shader == null)
+        {
+            Debug.LogError("Shader 'Atom/NucleonGlow' was not found.", this);
+            return;
+        }
+        protonMaterial = new Material(shader);
+        protonMaterial.SetColor("_Color", new Color(1f, 0.2f, 0.17f));
+        protonMaterial.SetFloat("_GlowIntensity", 0.35f);
+        neutronMaterial = new Material(shader);
+        neutronMaterial.SetColor("_Color", new Color(0.92f, 0.95f, 1f));
+        neutronMaterial.SetFloat("_GlowIntensity", 0.25f);
 
         for (int i = 0; i < a; i++)
         {
@@ -1133,6 +1155,7 @@ public class AtomRealView : MonoBehaviour
         if (pauseButtonTexture) Destroy(pauseButtonTexture);
         if (pauseHoverTexture) Destroy(pauseHoverTexture);
         if (nucPs) Destroy(nucPs.gameObject);
+        if (electronPs) Destroy(electronPs.gameObject);
         if (nucTrailMaterial) Destroy(nucTrailMaterial);
         if (nucleusRoot) Destroy(nucleusRoot.gameObject);
         if (protonMaterial) Destroy(protonMaterial);

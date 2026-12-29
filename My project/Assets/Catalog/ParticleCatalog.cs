@@ -28,7 +28,7 @@ public static class ParticleCatalog
         if (atom == null) return null;
         return new ParticleDef
         {
-            id = atom.id, atomId = atom.id, label = atom.symbol, image = atom.image,
+            id = atom.id, atomId = atom.id, label = atom.id, image = atom.image,
             family = "atom", mass = atom.mass, charge = atom.charge,
             displayDiameter = 2f * atom.radius
         };

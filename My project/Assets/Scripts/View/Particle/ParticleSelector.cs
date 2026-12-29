@@ -18,7 +18,8 @@ public class ParticleSelector : MonoBehaviour
     readonly List<Label> labels = new();
     readonly List<(ParticleView view, Vector3 position)> dragOrigins = new();
 
-    VisualElement root, focusRing;
+    VisualElement root, focusRing, hoverRing;
+    readonly List<VisualElement> selectionRings = new();
     ParticleView lastClicked, pressed;
     float lastClickTime;
     Vector2 pointerDownPosition;
@@ -42,6 +43,7 @@ public class ParticleSelector : MonoBehaviour
 
         root = document.rootVisualElement;
         CreateFocusRing();
+        hoverRing = CreateRing(new Color(0.78f, 0.84f, 0.9f, 0.85f), 1f);
     }
 
     void LateUpdate()
@@ -128,8 +130,16 @@ public class ParticleSelector : MonoBehaviour
         }
 
         while (labels.Count < particles.Views.Count) labels.Add(CreateLabel());
+        while (selectionRings.Count < particles.Views.Count)
+            selectionRings.Add(CreateRing(new Color(0.35f, 0.78f, 1f, 0.95f), 2f));
         for (int i = 0; i < labels.Count; i++)
             Place(labels[i], i < particles.Views.Count ? particles.Views[i] : null, cam);
+        for (int i = 0; i < selectionRings.Count; i++)
+        {
+            ParticleView view = i < particles.Views.Count ? particles.Views[i] : null;
+            PlaceRing(selectionRings[i], view && selection.Contains(view) ? view : null, cam, 10f);
+        }
+        PlaceRing(hoverRing, hovered && !selection.Contains(hovered) ? hovered : null, cam, 4f);
         PlaceFocusRing(chamberCamera.Target ? chamberCamera.Target.GetComponent<ParticleView>() : null, cam);
     }
 
@@ -211,27 +221,50 @@ public class ParticleSelector : MonoBehaviour
 
     void CreateFocusRing()
     {
-        focusRing = new VisualElement { pickingMode = PickingMode.Ignore };
-        var s = focusRing.style;
+        focusRing = CreateRing(Color.white, 1f);
+    }
+
+    VisualElement CreateRing(Color color, float borderWidth)
+    {
+        var ring = new VisualElement { pickingMode = PickingMode.Ignore };
+        var s = ring.style;
         s.position = Position.Absolute;
         s.width = s.height = 36f;
-        s.borderTopWidth = s.borderRightWidth = s.borderBottomWidth = s.borderLeftWidth = 1f;
-        s.borderTopColor = s.borderRightColor = s.borderBottomColor = s.borderLeftColor = Color.white;
+        s.backgroundColor = Color.clear;
+        s.borderTopWidth = s.borderRightWidth = s.borderBottomWidth = s.borderLeftWidth = borderWidth;
+        s.borderTopColor = s.borderRightColor = s.borderBottomColor = s.borderLeftColor = color;
         s.borderTopLeftRadius = s.borderTopRightRadius =
             s.borderBottomRightRadius = s.borderBottomLeftRadius = 18f;
         s.display = DisplayStyle.None;
-        root.Add(focusRing);
+        root.Add(ring);
+        return ring;
+    }
+
+    void PlaceRing(VisualElement ring, ParticleView view, Camera cam, float padding)
+    {
+        bool visible = view && cam.WorldToViewportPoint(view.transform.position).z > 0f;
+        ring.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
+        if (!visible) return;
+
+        Vector3 screen = cam.WorldToScreenPoint(view.transform.position);
+        Vector2 p = root.WorldToLocal(RuntimePanelUtils.CameraTransformWorldToPanel(
+            root.panel, view.transform.position, cam));
+        float worldPerPixel = 2f * screen.z * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad)
+                            / Mathf.Max(1, cam.pixelHeight);
+        float diameterPixels = view.transform.lossyScale.x / Mathf.Max(worldPerPixel, 0.000001f);
+        float size = Mathf.Clamp(diameterPixels + padding * 2f, 28f, 120f);
+        ring.style.width = size;
+        ring.style.height = size;
+        float radius = size * 0.5f;
+        ring.style.borderTopLeftRadius = ring.style.borderTopRightRadius =
+            ring.style.borderBottomRightRadius = ring.style.borderBottomLeftRadius = radius;
+        ring.style.left = p.x - radius;
+        ring.style.top = p.y - radius;
     }
 
     void PlaceFocusRing(ParticleView view, Camera cam)
     {
         bool visible = view && cam.WorldToViewportPoint(view.transform.position).z > 0f;
-        focusRing.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
-        if (!visible) return;
-
-        Vector2 p = root.WorldToLocal(RuntimePanelUtils.CameraTransformWorldToPanel(
-            root.panel, view.transform.position, cam));
-        focusRing.style.left = p.x - 18f;
-        focusRing.style.top = p.y - 18f;
+        PlaceRing(focusRing, visible ? view : null, cam, 10f);
     }
 }
