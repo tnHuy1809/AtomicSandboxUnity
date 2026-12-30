@@ -1,10 +1,13 @@
 using UnityEngine;
+using System.Collections.Generic;
 
 public class Atom : Particle
 {
     public readonly AtomDef Def;
     public Molecule Molecule;   // chuyển từ Particle sang đây
-    public Atom Partner;
+    public readonly List<Atom> Neighbors = new();
+    public readonly HashSet<Atom> CooledNeighbors = new();
+    public Atom Partner => Neighbors.Count > 0 ? Neighbors[0] : null;
     public bool BondStable;
 
     public Atom(AtomDef def) => Def = def;

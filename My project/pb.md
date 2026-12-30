@@ -340,10 +340,10 @@ public static class IonizationCatalog
         if (energies != null) return;
 
         energies = new Dictionary<(int z, int charge), float>();
-        TextAsset file = Resources.Load<TextAsset>("ion");
+        TextAsset file = Resources.Load<TextAsset>("cation");
         if (!file)
         {
-            Debug.LogError("Ionization data file 'Resources/ion.json' was not found.");
+            Debug.LogError("Ionization data file 'Resources/cation.json' was not found.");
             return;
         }
 
@@ -378,7 +378,7 @@ public static class IonizationCatalog
             }
         }
 
-        Debug.Log($"Loaded {energies.Count} ionization threshold(s) from Resources/ion.json.");
+        Debug.Log($"Loaded {energies.Count} ionization threshold(s) from Resources/cation.json.");
     }
 
     [Serializable]
@@ -577,7 +577,7 @@ public static class IonSpeciesCatalog
     public static IonSpecies[] All(bool anions)
     {
         if (anions) return negative ??= Load("anion_list");
-        return positive ??= Load("ion_list");
+        return positive ??= Load("cation_list");
     }
 
     public static ParticleDef FindParticle(string id)
@@ -642,12 +642,15 @@ namespace Automica.Core
 
 ```csharp
 using UnityEngine;
+using System.Collections.Generic;
 
 public class Atom : Particle
 {
     public readonly AtomDef Def;
     public Molecule Molecule;   // chuyển từ Particle sang đây
-    public Atom Partner;
+    public readonly List<Atom> Neighbors = new();
+    public readonly HashSet<Atom> CooledNeighbors = new();
+    public Atom Partner => Neighbors.Count > 0 ? Neighbors[0] : null;
     public bool BondStable;
 
     public Atom(AtomDef def) => Def = def;
@@ -667,10 +670,32 @@ using UnityEngine;
 public static class MolecularForces
 {
     const float EvPerUnit = 103.64f;
-    const float R0 = 0.741f, A = 1.944f, DeEv = 4.75f;
-    const float Cutoff = 4f, KeepEv = 0.3f;
 
-    static bool IsH(Particle p) => p is Atom atom && atom.Def.protons == 1 && Mathf.RoundToInt(p.Charge) == 0;
+    // Covalent radii in Å for common elements. Other elements use a rough estimate.
+    static float Radius(Atom a) => a.Def.protons switch
+    {
+        1 => 0.31f, 6 => 0.76f, 7 => 0.71f, 8 => 0.66f,
+        9 => 0.57f, 14 => 1.11f, 15 => 1.07f, 16 => 1.05f,
+        17 => 1.02f, 35 => 1.20f, 53 => 1.39f,
+        _ => Mathf.Clamp(a.Def.radius * 0.65f, 0.4f, 2.5f)
+    };
+
+    static void Parameters(Atom a, Atom b, out float r0, out float depth)
+    {
+        int z1 = Mathf.Min(a.Def.protons, b.Def.protons);
+        int z2 = Mathf.Max(a.Def.protons, b.Def.protons);
+        // Approximate bond energies for selected pairs; fallback is illustrative.
+        r0 = Radius(a) + Radius(b);
+        depth = (z1, z2) switch
+        {
+            (1, 1) => 4.75f, (1, 6) => 4.3f, (1, 7) => 4.0f,
+            (1, 8) => 4.8f, (6, 6) => 3.6f, (7, 7) => 9.8f,
+            (8, 8) => 5.1f, _ => 2f
+        };
+        if (z1 == 1 && z2 == 1) r0 = 0.741f;
+        if (z1 == 7 && z2 == 7) r0 = 1.098f;
+        if (z1 == 8 && z2 == 8) r0 = 1.21f;
+    }
 
     public static void Unbind(Particle p)
     {
@@ -679,41 +704,67 @@ public static class MolecularForces
 
     public static float PotentialEv(float r)
     {
-        float x = Mathf.Exp(-A * (r - R0));
-        return DeEv * ((1f - x) * (1f - x) - 1f);
+        float x = Mathf.Exp(-1.944f * (r - 0.741f));
+        return 4.75f * ((1f - x) * (1f - x) - 1f);
     }
 
-    /// Cộng lực Morse, trả về năng lượng photon (eV) nếu có.
+    public static float PairPotentialEv(Atom a, Atom b, float r)
+    {
+        Parameters(a, b, out float r0, out float depth);
+        float x = Mathf.Exp(Mathf.Min(12f, -1.944f * 0.741f / r0 * (r - r0)));
+        return depth * ((1f - x) * (1f - x) - 1f);
+    }
+
+    /// Pairwise Morse prototype. Valence limits new links; parameters are approximate.
     public static float Apply(Particle a, Particle b, bool canRadiate)
     {
-        if (a is not Atom x || b is not Atom y || !IsH(a) || !IsH(b)) return 0f;
-        bool bonded = x.Partner == y;
-        if (!bonded && (Molecule.BondCount(x) >= x.Valence || Molecule.BondCount(y) >= y.Valence)) return 0f;
-
+        if (a is not Atom x || b is not Atom y) return 0f;
+        if (Mathf.Abs(a.Charge) > 0.01f || Mathf.Abs(b.Charge) > 0.01f)
+        {
+            if (x.Neighbors.Contains(y)) Molecule.Unlink(x, y);
+            return 0f;
+        }
+        Parameters(x, y, out float r0, out float depth);
         Vector3 d = a.Position - b.Position;
         float r = d.magnitude;
-        if (r > Cutoff) { if (bonded) Unbind(a); return 0f; }
-        if (r < 1e-4f) return 0f;
-        if (!bonded) new Molecule(x, y);
-
-        float exponential = Mathf.Exp(-A * (r - R0));
-        Vector3 f = -2f * A * (DeEv / EvPerUnit) * exponential * (1f - exponential) / r * d;
-        a.AddForce(f);
-        b.AddForce(-f);
+        bool bonded = x.Neighbors.Contains(y);
+        if (r > 2.5f * r0)
+        {
+            if (bonded) Molecule.Unlink(x, y);
+            return 0f;
+        }
+        if (r < 0.0001f) return 0f;
+        bool available = bonded || (Molecule.BondCount(x) < x.Valence && Molecule.BondCount(y) < y.Valence);
+        // Saturated atoms retain short range repulsion.
+        if (!available && r >= r0) return 0f;
+        if (available && !bonded && r < 1.25f * r0) new Molecule(x, y);
+        float alpha = 1.944f * 0.741f / r0;
+        float exp = Mathf.Exp(Mathf.Min(12f, -alpha * (r - r0)));
+        Vector3 force = -2f * alpha * depth / EvPerUnit * exp * (1f - exp) * d / r;
+        a.AddForce(force);
+        b.AddForce(-force);
 
         Vector3 v = a.Velocity - b.Velocity;
-        if (!canRadiate || x.BondStable || r > R0 || Vector3.Dot(d, v) >= 0f) return 0f;
-
-        x.BondStable = y.BondStable = true;
+        if (!canRadiate || !x.Neighbors.Contains(y) || r > 1.1f * r0 || Vector3.Dot(d, v) >= 0f) return 0f;
+        if (x.CooledNeighbors.Contains(y)) return 0f;
+        // Illustrative energy loss near the well minimum can trap an incoming pair.
+        // Keep a small vibration and preserve the center of mass velocity.
         float total = a.Mass + b.Mass;
-        float ke = 0.5f * a.Mass * b.Mass / total * v.sqrMagnitude * EvPerUnit;
-        if (ke <= KeepEv) return 0f;
-
+        float mu = a.Mass * b.Mass / total;
+        float ke = 0.5f * mu * v.sqrMagnitude * EvPerUnit;
+        float potential = PairPotentialEv(x, y, r);
+        float target = -depth + Mathf.Min(0.3f, depth * 0.1f);
+        float remainingKe = target - potential;
+        const float minEmissionEv = 0.05f;
+        if (remainingKe < 0f || ke - remainingKe < minEmissionEv) return 0f;
         Vector3 center = (a.Velocity * a.Mass + b.Velocity * b.Mass) / total;
-        v *= Mathf.Sqrt(KeepEv / ke);
+        v *= Mathf.Sqrt(remainingKe / ke);
         a.Velocity = center + v * (b.Mass / total);
         b.Velocity = center - v * (a.Mass / total);
-        return ke - KeepEv;
+        x.BondStable = y.BondStable = true;
+        x.CooledNeighbors.Add(y);
+        y.CooledNeighbors.Add(x);
+        return ke - remainingKe;
     }
 }
 ```
@@ -752,28 +803,53 @@ public class Molecule
 
     public Molecule(Atom a, Atom b)
     {
-        Atoms = new[] { a, b };
-        a.Molecule = b.Molecule = this;
-        a.Partner = b;
-        b.Partner = a;
+        // Connected atoms share one molecule, including branches.
+        var members = new HashSet<Atom>();
+        if (a.Molecule != null) members.UnionWith(a.Molecule.Atoms);
+        if (b.Molecule != null) members.UnionWith(b.Molecule.Atoms);
+        members.Add(a);
+        members.Add(b);
+        Atoms = members.ToList();
+        if (!a.Neighbors.Contains(b)) a.Neighbors.Add(b);
+        if (!b.Neighbors.Contains(a)) b.Neighbors.Add(a);
+        foreach (var atom in Atoms) atom.Molecule = this;
     }
 
-    public static int BondCount(Atom atom) => atom?.Partner != null ? 1 : 0;
+    public static int BondCount(Atom atom) => atom?.Neighbors.Count ?? 0;
 
     public static void Detach(Atom atom)
     {
         if (atom == null) return;
-        Atom partner = atom.Partner;
-        if (partner != null)
-        {
-            partner.Partner = null;
-            partner.Molecule = null;
-            partner.BondStable = false;
-        }
-        atom.Partner = null;
-        atom.Molecule = null;
-        atom.BondStable = false;
+        var neighbors = atom.Neighbors.ToArray();
+        foreach (var partner in neighbors) Unlink(atom, partner);
     }
+
+    public static void Unlink(Atom a, Atom b)
+    {
+        a.CooledNeighbors.Remove(b);
+        b.CooledNeighbors.Remove(a);
+        a.Neighbors.Remove(b);
+        b.Neighbors.Remove(a);
+        Rebuild(a);
+        Rebuild(b);
+    }
+
+    static void Rebuild(Atom root)
+    {
+        var seen = new HashSet<Atom>();
+        var pending = new Stack<Atom>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            Atom a = pending.Pop();
+            if (!seen.Add(a)) continue;
+            foreach (var n in a.Neighbors) pending.Push(n);
+        }
+        var molecule = new Molecule(seen.ToList());
+        foreach (var a in seen) a.Molecule = seen.Count > 1 ? molecule : null;
+    }
+
+    Molecule(IReadOnlyList<Atom> atoms) => Atoms = atoms;
 }
 ```
 
@@ -1357,7 +1433,7 @@ public class AtomCloud : MonoBehaviour
     void UpdateRing(Vector3 center, Camera cam)
     {
         if (!ring) return;
-        ring.SetActive(electrons.Count > 0);   // hạt nhân trần thì ẩn
+        ring.SetActive(electrons.Count > 0 && (model is not Atom a || a.Molecule == null));
 
         float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward),
                                 cam.nearClipPlane);
@@ -3608,6 +3684,7 @@ public class ParticleSelector : MonoBehaviour
 using Automica.View;
 using UnityEngine;
 using UnityEngine.InputSystem;
+using System.Collections.Generic;
 
 public class ParticleSimulation : MonoBehaviour
 {
@@ -3620,6 +3697,137 @@ public class ParticleSimulation : MonoBehaviour
     [SerializeField] SimulationChamber chamber;
     [SerializeField] Radiation radiation;
     [SerializeField] bool radiationOn = true; // tắt khi kiểm tra Coulomb
+    [SerializeField] bool showSphereIntersections = true;
+    readonly List<LineRenderer> intersectionLines = new();
+    Material intersectionMaterial;
+    GameObject outlineObject;
+    Mesh outlineMesh;
+    Material outlineMaterial;
+    readonly List<Vector3> outlineVertices = new();
+    readonly List<Color> outlineColors = new();
+    readonly List<int> outlineIndices = new();
+
+    void LateUpdate()
+    {
+        int used = 0;
+        var cam = Camera.main;
+        if (showSphereIntersections && cam && particles)
+        {
+            var list = particles.Particles;
+            for (int i = 0; i < list.Count; i++)
+            for (int j = i + 1; j < list.Count; j++)
+            {
+                if (list[i] is not Atom a || list[j] is not Atom b) continue;
+                float ra = a.Diameter * 0.5f, rb = b.Diameter * 0.5f;
+                Vector3 delta = b.Position - a.Position;
+                float d = delta.magnitude;
+                if (d <= Mathf.Abs(ra - rb) || d >= ra + rb || d < 0.0001f) continue;
+                // Intersection of two spheres is a circle in a plane normal to their centers.
+                Vector3 normal = delta / d;
+                float offset = (ra * ra - rb * rb + d * d) / (2f * d);
+                float radius = Mathf.Sqrt(Mathf.Max(0f, ra * ra - offset * offset));
+                Vector3 center = a.Position + normal * offset;
+                Vector3 u = Vector3.Cross(normal, Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
+                Vector3 v = Vector3.Cross(normal, u);
+                if (used == intersectionLines.Count)
+                {
+                    if (!intersectionMaterial) intersectionMaterial = new Material(Shader.Find("Sprites/Default"));
+                    var go = new GameObject("Atom sphere intersection");
+                    go.transform.SetParent(transform);
+                    var line = go.AddComponent<LineRenderer>();
+                    line.sharedMaterial = intersectionMaterial;
+                    line.useWorldSpace = true;
+                    line.loop = true;
+                    line.positionCount = 48;
+                    line.startColor = line.endColor = new Color(0.55f, 0.85f, 1f, 0.65f);
+                    intersectionLines.Add(line);
+                }
+                var ring = intersectionLines[used++];
+                ring.gameObject.SetActive(true);
+                float depth = Mathf.Max(cam.nearClipPlane, Vector3.Dot(center - cam.transform.position, cam.transform.forward));
+                ring.widthMultiplier = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, cam.pixelHeight);
+                for (int k = 0; k < 48; k++)
+                {
+                    float t = k * Mathf.PI * 2f / 48f;
+                    ring.SetPosition(k, center + radius * (u * Mathf.Cos(t) + v * Mathf.Sin(t)));
+                }
+            }
+        }
+        for (int i = used; i < intersectionLines.Count; i++) intersectionLines[i].gameObject.SetActive(false);
+        UpdateMoleculeOutlines(cam);
+    }
+
+    // Draw the visible boundary of the projected circles in each connected molecule.
+    void UpdateMoleculeOutlines(Camera cam)
+    {
+        if (!cam || !particles) return;
+        outlineVertices.Clear();
+        outlineColors.Clear();
+        outlineIndices.Clear();
+        var list = particles.Particles;
+        for (int i = 0; i < list.Count; i++)
+        {
+            if (list[i] is not Atom a || a.Molecule == null) continue;
+            Vector3 screen = cam.WorldToScreenPoint(a.Position);
+            if (screen.z <= cam.nearClipPlane) continue;
+            float pixelsPerUnit = cam.pixelHeight / (2f * screen.z * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
+            float radius = Mathf.Max(a.Def.radius * 1.5f * pixelsPerUnit, 12f);
+            Color color = AtomColorCatalog.Get(a.Def.id);
+            color.a = 0.85f;
+            const int segments = 128;
+            for (int k = 0; k < segments; k++)
+            {
+                float mid = (k + 0.5f) * Mathf.PI * 2f / segments;
+                Vector2 sample = (Vector2)screen + new Vector2(Mathf.Cos(mid), Mathf.Sin(mid)) * radius;
+                bool hidden = false;
+                foreach (var member in a.Molecule.Atoms)
+                {
+                    if (member == a) continue;
+                    Vector3 other = cam.WorldToScreenPoint(member.Position);
+                    if (other.z <= cam.nearClipPlane) continue;
+                    float otherScale = cam.pixelHeight / (2f * other.z * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
+                    float otherRadius = Mathf.Max(member.Def.radius * 1.5f * otherScale, 12f);
+                    if ((sample - (Vector2)other).sqrMagnitude < otherRadius * otherRadius)
+                    { hidden = true; break; }
+                }
+                if (hidden) continue;
+                int start = outlineVertices.Count;
+                for (int end = 0; end < 2; end++)
+                {
+                    float t = (k + end) * Mathf.PI * 2f / segments;
+                    outlineVertices.Add(cam.ScreenToWorldPoint(new Vector3(
+                        screen.x + radius * Mathf.Cos(t), screen.y + radius * Mathf.Sin(t), screen.z)));
+                    outlineColors.Add(color);
+                }
+                outlineIndices.Add(start);
+                outlineIndices.Add(start + 1);
+            }
+        }
+        if (!outlineObject && outlineVertices.Count == 0) return;
+        if (!outlineObject)
+        {
+            outlineObject = new GameObject("Molecule outlines");
+            outlineMesh = new Mesh { name = "Molecule outlines" };
+            outlineMesh.indexFormat = UnityEngine.Rendering.IndexFormat.UInt32;
+            outlineMesh.MarkDynamic();
+            outlineObject.AddComponent<MeshFilter>().sharedMesh = outlineMesh;
+            outlineMaterial = new Material(Shader.Find("Sprites/Default"));
+            outlineObject.AddComponent<MeshRenderer>().sharedMaterial = outlineMaterial;
+        }
+        outlineMesh.Clear();
+        outlineMesh.SetVertices(outlineVertices);
+        outlineMesh.SetColors(outlineColors);
+        outlineMesh.SetIndices(outlineIndices, MeshTopology.Lines, 0);
+        outlineMesh.RecalculateBounds();
+    }
+
+    void OnDestroy()
+    {
+        if (intersectionMaterial) Destroy(intersectionMaterial);
+        if (outlineObject) Destroy(outlineObject);
+        if (outlineMesh) Destroy(outlineMesh);
+        if (outlineMaterial) Destroy(outlineMaterial);
+    }
 
     void Update()
     {
@@ -4019,7 +4227,7 @@ public class PhotonSystem : MonoBehaviour
 
     public void Emit(Vector3 origin, Vector3 direction, float energyEv, bool annihilationGamma = false)
     {
-        if (energyEv <= 0f) return;
+        if (energyEv <= 0f || float.IsNaN(energyEv) || float.IsInfinity(energyEv)) return;
         direction.Normalize();
         Vector3 side = Vector3.Cross(direction, Vector3.up);
         if (side.sqrMagnitude < 0.01f) side = Vector3.Cross(direction, Vector3.right);
@@ -4186,6 +4394,8 @@ public class Radiation : MonoBehaviour
     [SerializeField] PhotonSystem photons;
     [SerializeField] float bremsBoost = 1e6f;   // 1 = thật
     [SerializeField] float captureBoost = 1e5f; // 1 = thật
+    [SerializeField, Min(0.1f)] float transferRadius = 5f;
+    [SerializeField, Range(0f, 1f)] float transferChance = 1f;
     [SerializeField] bool debugCapture = true;
     [SerializeField, Range(0f, 1f)] float debugCaptureChance = 0.25f;
     [SerializeField] ParametersPanel panel;
@@ -4259,6 +4469,7 @@ public class Radiation : MonoBehaviour
 
     public void Apply(float dt)
     {
+        if (TransferElectron(dt)) return;
         if (ImpactIonize(dt)) return;
         if (CaptureByIon(dt)) return;
         foreach (var e in particles.Particles)
@@ -4336,6 +4547,45 @@ public class Radiation : MonoBehaviour
         }
     }
 
+    // Illustrative mutual neutralization at closest approach. One electron changes owner.
+    bool TransferElectron(float dt)
+    {
+        foreach (var donor in particles.Particles)
+        {
+            if (donor is not Atom negative || donor.Charge != -1f || donor.IsMetastableAnion) continue;
+            float affinity = IonizationCatalog.IonizationEnergy(negative.Def.protons, -1);
+            if (float.IsInfinity(affinity)) continue;
+
+            foreach (var acceptor in particles.Particles)
+            {
+                if (acceptor is not Atom positive || acceptor.Charge < 1f) continue;
+                int q = Mathf.RoundToInt(acceptor.Charge);
+                float binding = IonizationCatalog.IonizationEnergy(positive.Def.protons, q - 1);
+                if (float.IsInfinity(binding)) continue;
+                Vector3 r = donor.Position - acceptor.Position;
+                Vector3 v = donor.Velocity - acceptor.Velocity;
+                float radial = Vector3.Dot(r, v);
+                if (r.sqrMagnitude > transferRadius * transferRadius || radial < 0f ||
+                    radial - v.sqrMagnitude * dt >= 0f) continue;
+
+                // Neutralizing removes the attractive Coulomb potential at this distance.
+                float released = binding - affinity - EvPerUnit * K * q
+                    / Mathf.Sqrt(r.sqrMagnitude + Soft * Soft);
+                if (released <= 0f || Random.value >= transferChance) continue;
+                donor.Charge = 0f;
+                acceptor.Charge = q - 1;
+                donor.CapturedElectrons = Mathf.Max(0, donor.CapturedElectrons - 1);
+                acceptor.CapturedElectrons++;
+                donor.TemporaryAnionRemainingFs = donor.TemporaryAnionEnergyEv = 0f;
+                photons.Emit((donor.Position + acceptor.Position) * 0.5f, Random.onUnitSphere, released);
+                photonEv += released;
+                Debug.Log($"Electron transfer: {negative.Def.symbol}- to {positive.Def.symbol}{q}+, photon {released:F2} eV.", this);
+                return true;
+            }
+        }
+        return false;
+    }
+
     void LateUpdate()
     {
         DecayTemporaryAnions();
@@ -4351,8 +4601,8 @@ public class Radiation : MonoBehaviour
             if (list[i].Id == "hydrogen") potential -= Ry;
             for (int j = i + 1; j < list.Count; j++){
                 potential += EvPerUnit * K * list[i].Charge * list[j].Charge / Mathf.Sqrt((list[i].Position - list[j].Position).sqrMagnitude + Soft * Soft);
-                if (list[i] is Atom bondedAtom && bondedAtom.Partner == list[j])
-                potential += MolecularForces.PotentialEv(Vector3.Distance(list[i].Position, list[j].Position));
+                if (list[i] is Atom bondedAtom && list[j] is Atom other && bondedAtom.Neighbors.Contains(other))
+                    potential += MolecularForces.PairPotentialEv(bondedAtom, other, Vector3.Distance(bondedAtom.Position, other.Position));
             }
         }
         panel.Chart.Push(kinetic, potential, (float)photonEv);
@@ -5237,7 +5487,7 @@ public class CreativeBar : MonoBehaviour
     private string searchQuery = string.Empty;
     private readonly List<VisualElement> particleCards = new();
     private readonly List<VisualElement> atomCards = new();
-    private readonly List<VisualElement> ionCards = new();
+    private readonly List<VisualElement> cationCards = new();
     private readonly List<VisualElement> anionCards = new();
 
     public float Height => bar != null && bar.ClassListContains("bar--closed")
@@ -5338,10 +5588,10 @@ public class CreativeBar : MonoBehaviour
 
         LoadParticles();
         LoadAtoms();
-        LoadSpecies(false, ionCards);
+        LoadSpecies(false, cationCards);
         LoadSpecies(true, anionCards);
 
-        foreach (var tab in new[] { "Particles", "Atom", "Ion", "Anion", "Molecule", "Saved" })
+        foreach (var tab in new[] { "Particles", "Atom", "Cation", "Anion", "Molecule", "Saved" })
         {
             var button = new Button { text = tab, name = tab };
             button.AddToClassList("tab");
@@ -5425,7 +5675,7 @@ public class CreativeBar : MonoBehaviour
 
         List<VisualElement> source = activeTab == "Particles" ? particleCards
             : activeTab == "Atom" ? atomCards
-            : activeTab == "Ion" ? ionCards
+            : activeTab == "Cation" ? cationCards
             : activeTab == "Anion" ? anionCards : null;
         if (source == null)
         {

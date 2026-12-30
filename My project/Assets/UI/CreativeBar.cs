@@ -43,7 +43,7 @@ public class CreativeBar : MonoBehaviour
     private string searchQuery = string.Empty;
     private readonly List<VisualElement> particleCards = new();
     private readonly List<VisualElement> atomCards = new();
-    private readonly List<VisualElement> ionCards = new();
+    private readonly List<VisualElement> cationCards = new();
     private readonly List<VisualElement> anionCards = new();
 
     public float Height => bar != null && bar.ClassListContains("bar--closed")
@@ -144,10 +144,10 @@ public class CreativeBar : MonoBehaviour
 
         LoadParticles();
         LoadAtoms();
-        LoadSpecies(false, ionCards);
+        LoadSpecies(false, cationCards);
         LoadSpecies(true, anionCards);
 
-        foreach (var tab in new[] { "Particles", "Atom", "Ion", "Anion", "Molecule", "Saved" })
+        foreach (var tab in new[] { "Particles", "Atom", "Cation", "Anion", "Molecule", "Saved" })
         {
             var button = new Button { text = tab, name = tab };
             button.AddToClassList("tab");
@@ -231,7 +231,7 @@ public class CreativeBar : MonoBehaviour
 
         List<VisualElement> source = activeTab == "Particles" ? particleCards
             : activeTab == "Atom" ? atomCards
-            : activeTab == "Ion" ? ionCards
+            : activeTab == "Cation" ? cationCards
             : activeTab == "Anion" ? anionCards : null;
         if (source == null)
         {

@@ -29,26 +29,51 @@ public class Molecule
 
     public Molecule(Atom a, Atom b)
     {
-        Atoms = new[] { a, b };
-        a.Molecule = b.Molecule = this;
-        a.Partner = b;
-        b.Partner = a;
+        // Connected atoms share one molecule, including branches.
+        var members = new HashSet<Atom>();
+        if (a.Molecule != null) members.UnionWith(a.Molecule.Atoms);
+        if (b.Molecule != null) members.UnionWith(b.Molecule.Atoms);
+        members.Add(a);
+        members.Add(b);
+        Atoms = members.ToList();
+        if (!a.Neighbors.Contains(b)) a.Neighbors.Add(b);
+        if (!b.Neighbors.Contains(a)) b.Neighbors.Add(a);
+        foreach (var atom in Atoms) atom.Molecule = this;
     }
 
-    public static int BondCount(Atom atom) => atom?.Partner != null ? 1 : 0;
+    public static int BondCount(Atom atom) => atom?.Neighbors.Count ?? 0;
 
     public static void Detach(Atom atom)
     {
         if (atom == null) return;
-        Atom partner = atom.Partner;
-        if (partner != null)
-        {
-            partner.Partner = null;
-            partner.Molecule = null;
-            partner.BondStable = false;
-        }
-        atom.Partner = null;
-        atom.Molecule = null;
-        atom.BondStable = false;
+        var neighbors = atom.Neighbors.ToArray();
+        foreach (var partner in neighbors) Unlink(atom, partner);
     }
+
+    public static void Unlink(Atom a, Atom b)
+    {
+        a.CooledNeighbors.Remove(b);
+        b.CooledNeighbors.Remove(a);
+        a.Neighbors.Remove(b);
+        b.Neighbors.Remove(a);
+        Rebuild(a);
+        Rebuild(b);
+    }
+
+    static void Rebuild(Atom root)
+    {
+        var seen = new HashSet<Atom>();
+        var pending = new Stack<Atom>();
+        pending.Push(root);
+        while (pending.Count > 0)
+        {
+            Atom a = pending.Pop();
+            if (!seen.Add(a)) continue;
+            foreach (var n in a.Neighbors) pending.Push(n);
+        }
+        var molecule = new Molecule(seen.ToList());
+        foreach (var a in seen) a.Molecule = seen.Count > 1 ? molecule : null;
+    }
+
+    Molecule(IReadOnlyList<Atom> atoms) => Atoms = atoms;
 }

@@ -11,6 +11,8 @@ public class Radiation : MonoBehaviour
     [SerializeField] PhotonSystem photons;
     [SerializeField] float bremsBoost = 1e6f;   // 1 = thật
     [SerializeField] float captureBoost = 1e5f; // 1 = thật
+    [SerializeField, Min(0.1f)] float transferRadius = 5f;
+    [SerializeField, Range(0f, 1f)] float transferChance = 1f;
     [SerializeField] bool debugCapture = true;
     [SerializeField, Range(0f, 1f)] float debugCaptureChance = 0.25f;
     [SerializeField] ParametersPanel panel;
@@ -84,6 +86,7 @@ public class Radiation : MonoBehaviour
 
     public void Apply(float dt)
     {
+        if (TransferElectron(dt)) return;
         if (ImpactIonize(dt)) return;
         if (CaptureByIon(dt)) return;
         foreach (var e in particles.Particles)
@@ -161,6 +164,45 @@ public class Radiation : MonoBehaviour
         }
     }
 
+    // Illustrative mutual neutralization at closest approach. One electron changes owner.
+    bool TransferElectron(float dt)
+    {
+        foreach (var donor in particles.Particles)
+        {
+            if (donor is not Atom negative || donor.Charge != -1f || donor.IsMetastableAnion) continue;
+            float affinity = IonizationCatalog.IonizationEnergy(negative.Def.protons, -1);
+            if (float.IsInfinity(affinity)) continue;
+
+            foreach (var acceptor in particles.Particles)
+            {
+                if (acceptor is not Atom positive || acceptor.Charge < 1f) continue;
+                int q = Mathf.RoundToInt(acceptor.Charge);
+                float binding = IonizationCatalog.IonizationEnergy(positive.Def.protons, q - 1);
+                if (float.IsInfinity(binding)) continue;
+                Vector3 r = donor.Position - acceptor.Position;
+                Vector3 v = donor.Velocity - acceptor.Velocity;
+                float radial = Vector3.Dot(r, v);
+                if (r.sqrMagnitude > transferRadius * transferRadius || radial < 0f ||
+                    radial - v.sqrMagnitude * dt >= 0f) continue;
+
+                // Neutralizing removes the attractive Coulomb potential at this distance.
+                float released = binding - affinity - EvPerUnit * K * q
+                    / Mathf.Sqrt(r.sqrMagnitude + Soft * Soft);
+                if (released <= 0f || Random.value >= transferChance) continue;
+                donor.Charge = 0f;
+                acceptor.Charge = q - 1;
+                donor.CapturedElectrons = Mathf.Max(0, donor.CapturedElectrons - 1);
+                acceptor.CapturedElectrons++;
+                donor.TemporaryAnionRemainingFs = donor.TemporaryAnionEnergyEv = 0f;
+                photons.Emit((donor.Position + acceptor.Position) * 0.5f, Random.onUnitSphere, released);
+                photonEv += released;
+                Debug.Log($"Electron transfer: {negative.Def.symbol}- to {positive.Def.symbol}{q}+, photon {released:F2} eV.", this);
+                return true;
+            }
+        }
+        return false;
+    }
+
     void LateUpdate()
     {
         DecayTemporaryAnions();
@@ -176,8 +218,8 @@ public class Radiation : MonoBehaviour
             if (list[i].Id == "hydrogen") potential -= Ry;
             for (int j = i + 1; j < list.Count; j++){
                 potential += EvPerUnit * K * list[i].Charge * list[j].Charge / Mathf.Sqrt((list[i].Position - list[j].Position).sqrMagnitude + Soft * Soft);
-                if (list[i] is Atom bondedAtom && bondedAtom.Partner == list[j])
-                potential += MolecularForces.PotentialEv(Vector3.Distance(list[i].Position, list[j].Position));
+                if (list[i] is Atom bondedAtom && list[j] is Atom other && bondedAtom.Neighbors.Contains(other))
+                    potential += MolecularForces.PairPotentialEv(bondedAtom, other, Vector3.Distance(bondedAtom.Position, other.Position));
             }
         }
         panel.Chart.Push(kinetic, potential, (float)photonEv);

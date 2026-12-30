@@ -48,10 +48,10 @@ public static class IonizationCatalog
         if (energies != null) return;
 
         energies = new Dictionary<(int z, int charge), float>();
-        TextAsset file = Resources.Load<TextAsset>("ion");
+        TextAsset file = Resources.Load<TextAsset>("cation");
         if (!file)
         {
-            Debug.LogError("Ionization data file 'Resources/ion.json' was not found.");
+            Debug.LogError("Ionization data file 'Resources/cation.json' was not found.");
             return;
         }
 
@@ -86,7 +86,7 @@ public static class IonizationCatalog
             }
         }
 
-        Debug.Log($"Loaded {energies.Count} ionization threshold(s) from Resources/ion.json.");
+        Debug.Log($"Loaded {energies.Count} ionization threshold(s) from Resources/cation.json.");
     }
 
     [Serializable]

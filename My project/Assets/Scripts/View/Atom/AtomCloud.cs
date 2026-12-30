@@ -283,7 +283,7 @@ public class AtomCloud : MonoBehaviour
     void UpdateRing(Vector3 center, Camera cam)
     {
         if (!ring) return;
-        ring.SetActive(electrons.Count > 0);   // hạt nhân trần thì ẩn
+        ring.SetActive(electrons.Count > 0 && (model is not Atom a || a.Molecule == null));
 
         float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward),
                                 cam.nearClipPlane);

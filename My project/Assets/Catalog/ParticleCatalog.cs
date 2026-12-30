@@ -71,7 +71,7 @@ public static class IonSpeciesCatalog
     public static IonSpecies[] All(bool anions)
     {
         if (anions) return negative ??= Load("anion_list");
-        return positive ??= Load("ion_list");
+        return positive ??= Load("cation_list");
     }
 
     public static ParticleDef FindParticle(string id)

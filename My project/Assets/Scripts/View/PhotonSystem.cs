@@ -72,7 +72,7 @@ public class PhotonSystem : MonoBehaviour
 
     public void Emit(Vector3 origin, Vector3 direction, float energyEv, bool annihilationGamma = false)
     {
-        if (energyEv <= 0f) return;
+        if (energyEv <= 0f || float.IsNaN(energyEv) || float.IsInfinity(energyEv)) return;
         direction.Normalize();
         Vector3 side = Vector3.Cross(direction, Vector3.up);
         if (side.sqrMagnitude < 0.01f) side = Vector3.Cross(direction, Vector3.right);
