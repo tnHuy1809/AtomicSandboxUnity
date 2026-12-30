@@ -9,6 +9,7 @@ public class AtomCloud : MonoBehaviour
     const float Lifetime = 0.2f;      // giây
     const float DotSize = 0.01f;      // Å
     const float Brightness = 1f;
+    const double CloudProbability = 0.99;
 
     const float Blur = 0.001f;
     int charge;
@@ -29,6 +30,11 @@ public class AtomCloud : MonoBehaviour
     MaterialPropertyBlock boundaryProperties;
     int n, l, m;            // trạng thái kích thích (nguyên tử 1 electron)
     float scale = 1f;
+    float cloudRadius99;
+
+    GameObject ring;
+    Mesh ringMesh;
+    Material ringMaterial;
 
     public void Init(Particle particle, AtomDef definition)
     {
@@ -45,7 +51,14 @@ public class AtomCloud : MonoBehaviour
             model.Diameter = 2f * atom.radius;
         }
         Build();
-
+        if (atom.radius > 0f && cloudRadius99 > 0f)
+        {
+            const float RingFactor = 1.5f;   // vòng = 1.5 × radius, giống nhau cho mọi nguyên tố
+            float k = atom.radius * RingFactor / cloudRadius99;
+            scale *= k;
+            cloudRadius99 *= k;
+        }
+        CreateRing();
         if (atom.radius > 0f)
         {
             boundaryObject = GameObject.CreatePrimitive(PrimitiveType.Sphere);
@@ -83,7 +96,7 @@ public class AtomCloud : MonoBehaviour
 
         if (!material) material = new Material(Shader.Find("Atom/Dot"));
         go.GetComponent<ParticleSystemRenderer>().sharedMaterial = material;
-        Debug.Log($"Created atom cloud for '{atom.id}' with {electrons.Count} electron(s).", this);
+        Debug.Log($"Created atom cloud for '{atom.id}' with {electrons.Count} electron(s); render shell targets {CloudProbability:P0} of orbital probability.", this);
     }
 
     void Build()
@@ -91,15 +104,47 @@ public class AtomCloud : MonoBehaviour
         n = model.N; l = model.L; m = model.M;
         electrons.Clear();
 
+        bool metastable = model.IsMetastableAnion && IonizationCatalog.TryGetMetastable(atom.protons, out _);
         bool oneElectron = atom.orbitals.Length == 1 && atom.orbitals[0].count == 1;
-        if (oneElectron && n > 0)
+        if (metastable && IonizationCatalog.TryGetMetastable(atom.protons, out var state))
+        {
+            foreach (var o in IonizationCatalog.DisplayMetastableOrbitals(atom, state))
+                Add(o.n, o.l, o.m, o.count, o.zeff);
+        }
+        else if (oneElectron && n > 0)
             Add(n, l, m, 1, atom.orbitals[0].zeff);
         else foreach (var o in atom.orbitals.OrderBy(o => o.n).ThenBy(o => o.l))
             Add(o.n, o.l, o.m, o.count, o.zeff);
+        if (metastable && electrons.Count > 0)
+        {
+            int last = electrons.Count - 1;
+            electrons[last] = (electrons[last].orbital, new Color(0.25f, 1f, 0.35f));
+        }
 
         charge = Mathf.RoundToInt(model.Charge);
         for (int i = 0; i < charge && electrons.Count > 0; i++)
             electrons.RemoveAt(electrons.Count - 1);
+
+        var added = new List<(int n, int l, int m)>();
+        // Compound-context presets may include multiply charged anions.
+        int extraCount = !metastable && charge < 0 ? -charge : 0;
+        for (int i = 0; i < extraCount; i++)
+        {
+            if (!IonizationCatalog.TryGetExtraOrbital(atom, added,
+                    out int qn, out int ql, out int qm, out _, out float zeff)) break;
+            added.Add((qn, ql, qm));
+            electrons.Add((new Orbital(qn, ql, qm, zeff), new Color(0.25f, 1f, 0.35f)));
+        }
+
+        // Highlight captured electrons even when a positive ion remains positive or becomes neutral.
+        int highlighted = Mathf.Min(electrons.Count, model.CapturedElectrons);
+        for (int i = 0; i < highlighted; i++)
+        {
+            int index = electrons.Count - 1 - i;
+            electrons[index] = (electrons[index].orbital, new Color(0.25f, 1f, 0.35f));
+        }
+
+        cloudRadius99 = (float)ComputeCloudRadius(CloudProbability);
 
         if (electrons.Count == 0)
         {
@@ -112,6 +157,30 @@ public class AtomCloud : MonoBehaviour
             points[i] = electrons[i % electrons.Count].orbital.Sample(out _);
             born[i] = Time.time - Random.value * Lifetime;
         }
+    }
+
+    double ComputeCloudRadius(double probability)
+    {
+        if (electrons.Count == 0) return 0;
+
+        double low = 0;
+        double high = 0;
+        foreach (var electron in electrons)
+            high = System.Math.Max(high, electron.orbital.MaxRadius);
+
+        for (int iteration = 0; iteration < 40; iteration++)
+        {
+            double middle = (low + high) * 0.5;
+            double cumulative = 0;
+            foreach (var electron in electrons)
+                cumulative += electron.orbital.RadialCumulativeProbability(middle);
+            cumulative /= electrons.Count;
+
+            if (cumulative < probability) low = middle;
+            else high = middle;
+        }
+
+        return high * scale;
     }
 
     void Add(int qn, int ql, int qm, int count, float zeff)
@@ -128,10 +197,11 @@ public class AtomCloud : MonoBehaviour
         if (model.N != n || model.L != l || model.M != m || Mathf.RoundToInt(model.Charge) != charge) Build();
 
         Vector3 center = model.Position;
+        UpdateRing(center, cam);
         if (boundaryObject)
         {
             boundaryObject.transform.position = center;
-            boundaryObject.transform.localScale = Vector3.one * (atom.radius * 2f);
+            boundaryObject.transform.localScale = Vector3.one * (cloudRadius99 * 2f);
         }
 
         if (electrons.Count == 0)
@@ -146,11 +216,7 @@ public class AtomCloud : MonoBehaviour
                                 cam.nearClipPlane);
         float pixel = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / cam.pixelHeight;
         float size = Mathf.Max(DotSize, pixel * 1.5f);
-        if (atom.radius > 0f) size = Mathf.Min(size, atom.radius * 2f);
-        // Giữ cả tâm electron và phần chấm hiển thị bên trong mặt cầu bán kính atom.radius.
-        float cloudRadius = atom.radius > 0f
-            ? Mathf.Max(0f, atom.radius - size * 0.5f)
-            : float.PositiveInfinity;
+        if (cloudRadius99 > 0f) size = Mathf.Min(size, cloudRadius99 * 2f);
 
         for (int i = 0; i < Count; i++)
         {
@@ -164,7 +230,6 @@ public class AtomCloud : MonoBehaviour
             }
             color.a = Brightness * Mathf.Sin(Mathf.PI * Mathf.Clamp01(age));
             Vector3 offset = points[i] * scale;
-            if (atom.radius > 0f) offset = Vector3.ClampMagnitude(offset, cloudRadius);
             dots[i] = Dot(center + offset, size, color);
         }
 
@@ -186,5 +251,49 @@ public class AtomCloud : MonoBehaviour
         if (ps) Destroy(ps.gameObject);
         if (boundaryObject) Destroy(boundaryObject);
         if (boundaryMaterial) Destroy(boundaryMaterial);
+        if (ring) Destroy(ring);
+        if (ringMesh) Destroy(ringMesh);
+        if (ringMaterial) Destroy(ringMaterial);
+    }
+
+    void CreateRing()
+    {
+        const int Dashes = 36, Steps = 3;   // số nét, số đoạn trong mỗi nét
+        const float DashRatio = 0.55f;      // phần có nét, còn lại là khoảng hở
+
+        var vertices = new List<Vector3>();
+        for (int d = 0; d < Dashes; d++)
+            for (int s = 0; s < Steps; s++)
+                for (int end = 0; end < 2; end++)
+                {
+                    float a = (d + DashRatio * (s + end) / Steps) / Dashes * 2f * Mathf.PI;
+                    vertices.Add(new Vector3(Mathf.Cos(a), Mathf.Sin(a), 0f));
+                }
+
+        Color color = AtomColorCatalog.Get(atom.id);
+        color.a = 0.7f;
+
+        ringMesh = new Mesh();
+        ringMesh.SetVertices(vertices);
+        ringMesh.SetColors(Enumerable.Repeat(color, vertices.Count).ToList());
+        ringMesh.SetIndices(Enumerable.Range(0, vertices.Count).ToArray(), MeshTopology.Lines, 0);
+
+        ring = new GameObject("AtomRing");
+        ring.AddComponent<MeshFilter>().sharedMesh = ringMesh;
+        ringMaterial = new Material(Shader.Find("Sprites/Default"));
+        ring.AddComponent<MeshRenderer>().sharedMaterial = ringMaterial;
+    }
+
+    void UpdateRing(Vector3 center, Camera cam)
+    {
+        if (!ring) return;
+        ring.SetActive(electrons.Count > 0);   // hạt nhân trần thì ẩn
+
+        float depth = Mathf.Max(Vector3.Dot(center - cam.transform.position, cam.transform.forward),
+                                cam.nearClipPlane);
+        float pixel = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / cam.pixelHeight;
+
+        ring.transform.SetPositionAndRotation(center, cam.transform.rotation);
+        ring.transform.localScale = Vector3.one * Mathf.Max(cloudRadius99, pixel * 12f); // xa vẫn còn thấy
     }
 }

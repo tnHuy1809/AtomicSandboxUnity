@@ -1,0 +1,250 @@
+{
+  "scope": "Monatomic species presets; compound context does not imply isolated stability.",
+  "species": [
+    {
+      "symbol": "H",
+      "z": 1,
+      "charge": 1,
+      "atomId": "Hydrogen",
+      "context": "atomic"
+    },
+    {
+      "symbol": "Li",
+      "z": 3,
+      "charge": 1,
+      "atomId": "Lithium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Be",
+      "z": 4,
+      "charge": 2,
+      "atomId": "Beryllium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Na",
+      "z": 11,
+      "charge": 1,
+      "atomId": "Sodium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Mg",
+      "z": 12,
+      "charge": 2,
+      "atomId": "Magnesium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Al",
+      "z": 13,
+      "charge": 3,
+      "atomId": "Aluminum",
+      "context": "chemical"
+    },
+    {
+      "symbol": "K",
+      "z": 19,
+      "charge": 1,
+      "atomId": "Potassium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Ca",
+      "z": 20,
+      "charge": 2,
+      "atomId": "Calcium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Sc",
+      "z": 21,
+      "charge": 3,
+      "atomId": "Scandium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Ti",
+      "z": 22,
+      "charge": 3,
+      "atomId": "Titanium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Ti",
+      "z": 22,
+      "charge": 4,
+      "atomId": "Titanium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "V",
+      "z": 23,
+      "charge": 2,
+      "atomId": "Vanadium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "V",
+      "z": 23,
+      "charge": 3,
+      "atomId": "Vanadium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Cr",
+      "z": 24,
+      "charge": 2,
+      "atomId": "Chromium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Cr",
+      "z": 24,
+      "charge": 3,
+      "atomId": "Chromium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Mn",
+      "z": 25,
+      "charge": 2,
+      "atomId": "Manganese",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Mn",
+      "z": 25,
+      "charge": 3,
+      "atomId": "Manganese",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Fe",
+      "z": 26,
+      "charge": 2,
+      "atomId": "Iron",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Fe",
+      "z": 26,
+      "charge": 3,
+      "atomId": "Iron",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Co",
+      "z": 27,
+      "charge": 2,
+      "atomId": "Cobalt",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Co",
+      "z": 27,
+      "charge": 3,
+      "atomId": "Cobalt",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Ni",
+      "z": 28,
+      "charge": 2,
+      "atomId": "Nickel",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Cu",
+      "z": 29,
+      "charge": 1,
+      "atomId": "Copper",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Cu",
+      "z": 29,
+      "charge": 2,
+      "atomId": "Copper",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Zn",
+      "z": 30,
+      "charge": 2,
+      "atomId": "Zinc",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Ga",
+      "z": 31,
+      "charge": 3,
+      "atomId": "Gallium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Rb",
+      "z": 37,
+      "charge": 1,
+      "atomId": "Rubidium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Sr",
+      "z": 38,
+      "charge": 2,
+      "atomId": "Strontium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Y",
+      "z": 39,
+      "charge": 3,
+      "atomId": "Yttrium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Zr",
+      "z": 40,
+      "charge": 4,
+      "atomId": "Zirconium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Ag",
+      "z": 47,
+      "charge": 1,
+      "atomId": "Silver",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Cd",
+      "z": 48,
+      "charge": 2,
+      "atomId": "Cadmium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "In",
+      "z": 49,
+      "charge": 3,
+      "atomId": "Indium",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Sn",
+      "z": 50,
+      "charge": 2,
+      "atomId": "Tin",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Sn",
+      "z": 50,
+      "charge": 4,
+      "atomId": "Tin",
+      "context": "chemical"
+    }
+  ]
+}

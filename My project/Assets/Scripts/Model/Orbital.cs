@@ -90,4 +90,18 @@ public class Orbital
         }
         return peak;
     }
+
+    public double MaxRadius => rMax;
+
+    public double RadialCumulativeProbability(double radius)
+    {
+        if (radius <= 0) return 0;
+        if (radius >= rMax) return 1;
+
+        double position = radius / rMax * N;
+        int index = (int)position;
+        double fraction = position - index;
+        double cumulative = radial[index] + (radial[index + 1] - radial[index]) * fraction;
+        return cumulative / radial[N];
+    }
 }

@@ -38,7 +38,7 @@ namespace Automica.View
         {
             bool leave = keys.escapeKey.isPressed || keys.wKey.isPressed || keys.aKey.isPressed
                 || keys.sKey.isPressed || keys.dKey.isPressed
-                || keys.xKey.isPressed || keys.eKey.isPressed || keys.qKey.isPressed;
+                || keys.xKey.isPressed || keys.eKey.isPressed;
             if (leave) { Unfocus(); return; }
 
             Vector2 pointer = mouse.position.ReadValue();
@@ -131,7 +131,7 @@ namespace Automica.View
 
             // E bay lên, X/Q bay xuống theo trục đứng của thế giới.
             float vertical = Axis(keys.eKey.isPressed,
-                                  keys.xKey.isPressed || keys.qKey.isPressed);
+                                  keys.xKey.isPressed);
             move += Vector3.up * (vertical * side * moveSpeed * boost * Time.deltaTime);
 
             float scroll = mouse.scroll.ReadValue().y;

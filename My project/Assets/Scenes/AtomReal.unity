@@ -414,7 +414,6 @@ MonoBehaviour:
   m_EditorClassIdentifier: Assembly-CSharp::AtomRealView
   elementId: C
   brightness: 0.35
-  autoRotate: 12
 --- !u!4 &2064432479
 Transform:
   m_ObjectHideFlags: 0

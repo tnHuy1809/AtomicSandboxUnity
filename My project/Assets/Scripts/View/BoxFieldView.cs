@@ -3,98 +3,127 @@ using Automica.View;
 using UnityEngine;
 using UnityEngine.Rendering;
 
-/// Vẽ điện trường tổng hợp trên khắp buồng bằng các đoạn đường sức ngắn.
+/// Lưới 3D minh họa điện trường bằng độ lệch tại các điểm trên lưới.
 [RequireComponent(typeof(MeshFilter), typeof(MeshRenderer))]
 public class BoxFieldView : MonoBehaviour
 {
     [SerializeField] DragDrop particles;
     [SerializeField] SimulationChamber chamber;
-    [SerializeField] Vector3Int resolution = new(12, 12, 12); // đặt Y = 1 để xem lát cắt
-    [SerializeField, Range(2, 20)] int segments = 8;
-    [SerializeField, Range(0.2f, 1f)] float lengthRatio = 0.7f; // so với khoảng cách ô
+    [SerializeField] Vector3Int resolution = new(6, 4, 6);
+    [SerializeField, Range(2, 12)] int segments = 4;
+    [SerializeField, Range(0f, 0.45f)] float bendRatio = 0.3f;
+    [SerializeField, Min(0.0001f)] float fieldReference = 0.05f;
+    [SerializeField, Range(0f, 1f)] float opacity = 0.32f;
+    [SerializeField, Range(0.01f, 1f)] float cameraFadeStart = 0.05f;
+    [SerializeField, Min(0.02f)] float cameraFadeEnd = 0.8f;
 
     readonly List<Vector3> vertices = new();
     readonly List<Color> colors = new();
     readonly List<int> indices = new();
     Mesh mesh;
     MeshRenderer meshRenderer;
+    Material material;
+    Camera fieldCamera;
 
     void Awake()
     {
-        mesh = new Mesh { indexFormat = IndexFormat.UInt32 };
+        mesh = new Mesh { name = "Electric field grid", indexFormat = IndexFormat.UInt32 };
         mesh.MarkDynamic();
         GetComponent<MeshFilter>().sharedMesh = mesh;
         meshRenderer = GetComponent<MeshRenderer>();
-        meshRenderer.material = new Material(Shader.Find("Sprites/Default"));
+        material = new Material(Shader.Find("Sprites/Default"));
+        meshRenderer.sharedMaterial = material;
         meshRenderer.enabled = false;
     }
 
-    public void SetVisible(bool on) => meshRenderer.enabled = on;
+    public void SetVisible(bool on)
+    {
+        if (meshRenderer) meshRenderer.enabled = on;
+    }
 
     void LateUpdate()
     {
-        if (!meshRenderer.enabled) return;
-
+        if (!meshRenderer.enabled || !particles || !chamber) return;
+        if (!fieldCamera) fieldCamera = Camera.main;
         vertices.Clear();
         colors.Clear();
         indices.Clear();
 
         Vector3 size = chamber.Size;
         Vector3 corner = chamber.transform.position - size * 0.5f;
-        var cell = new Vector3(size.x / resolution.x, size.y / resolution.y, size.z / resolution.z);
-        float spacing = Mathf.Min(cell.x, cell.z);
-        float step = spacing * lengthRatio / segments;
+        var cells = new Vector3Int(Mathf.Clamp(resolution.x, 1, 16),
+            Mathf.Clamp(resolution.y, 1, 16), Mathf.Clamp(resolution.z, 1, 16));
+        Vector3 cell = new(size.x / cells.x, size.y / cells.y, size.z / cells.z);
+        float spacing = Mathf.Min(cell.x, Mathf.Min(cell.y, cell.z));
 
-        for (int x = 0; x < resolution.x; x++)
-            for (int y = 0; y < resolution.y; y++)
-                for (int z = 0; z < resolution.z; z++)
-                    Trace(corner + Vector3.Scale(cell, new Vector3(x + 0.5f, y + 0.5f, z + 0.5f)), step);
+        // Mỗi cạnh chỉ vẽ một lần. Các cạnh dùng cùng hàm biến dạng tại nút chung.
+        for (int x = 0; x <= cells.x; x++)
+        for (int y = 0; y <= cells.y; y++)
+        for (int z = 0; z <= cells.z; z++)
+        {
+            Vector3 p = corner + Vector3.Scale(cell, new Vector3(x, y, z));
+            if (x < cells.x) Edge(p, Vector3.right * cell.x, corner, size, spacing);
+            if (y < cells.y) Edge(p, Vector3.up * cell.y, corner, size, spacing);
+            if (z < cells.z) Edge(p, Vector3.forward * cell.z, corner, size, spacing);
+        }
 
         mesh.Clear();
         mesh.SetVertices(vertices);
         mesh.SetColors(colors);
         mesh.SetIndices(indices, MeshTopology.Lines, 0);
+        mesh.RecalculateBounds();
     }
 
-    void Trace(Vector3 p, float step)
+    void Edge(Vector3 start, Vector3 delta, Vector3 corner, Vector3 size, float spacing)
     {
-        for (int i = 0; i < segments; i++)
+        int pieces = Mathf.Clamp(segments, 2, 12);
+        for (int i = 0; i <= pieces; i++)
         {
-            Vector3 field = Field(p, out float potential);
+            Vector3 p = start + delta * (i / (float)pieces);
+            Vector3 field = Field(p);
             float strength = field.magnitude;
-            if (strength < 1e-8f) return;
+            float weight = strength / (strength + Mathf.Max(fieldReference, 0.0001f));
+            Vector3 local = p - corner;
+            float wallDistance = Mathf.Min(Mathf.Min(local.x, size.x - local.x),
+                Mathf.Min(Mathf.Min(local.y, size.y - local.y), Mathf.Min(local.z, size.z - local.z)));
+            float anchor = Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(wallDistance / spacing));
+            Vector3 bent = p;
+            if (strength > 1e-8f)
+                bent += field / strength * (spacing * bendRatio * weight * anchor);
 
-            Vector3 next = p + field * (step / strength);
-            // thang log vì cường độ chênh nhau nhiều bậc
-            float alpha = Mathf.Lerp(0.08f, 1f, Mathf.InverseLerp(-4f, -0.5f, Mathf.Log10(strength)));
-            Color color = potential > 0f ? new Color(1f, 0.4f, 0.3f) : new Color(0.3f, 0.6f, 1f);
-
-            Add(p, color, alpha * (i + 0.3f) / segments);        // đậm dần theo chiều trường
-            Add(next, color, alpha * (i + 1.3f) / segments);
-            p = next;
+            int index = vertices.Count;
+            vertices.Add(transform.InverseTransformPoint(bent));
+            float fade = 1f;
+            if (fieldCamera)
+            {
+                float distance = Vector3.Distance(fieldCamera.transform.position, bent)
+                    / Mathf.Max(size.x, Mathf.Max(size.y, size.z));
+                fade = 1f - Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(cameraFadeStart,
+                    Mathf.Max(cameraFadeStart + 0.01f, cameraFadeEnd), distance));
+            }
+            // Native lines are one pixel wide. Low alpha gives the curved grid a finer appearance.
+            colors.Add(new Color(0.52f, 0.66f, 0.74f,
+                opacity * 0.4f * Mathf.Lerp(0.45f, 1f, weight) * fade));
+            if (i > 0) { indices.Add(index - 1); indices.Add(index); }
         }
     }
 
-    void Add(Vector3 world, Color color, float alpha)
-    {
-        color.a = Mathf.Clamp01(alpha);
-        indices.Add(vertices.Count);
-        vertices.Add(transform.InverseTransformPoint(world));
-        colors.Add(color);
-    }
-
-    Vector3 Field(Vector3 p, out float potential)
+    Vector3 Field(Vector3 p)
     {
         Vector3 field = Vector3.zero;
-        potential = 0f;
-        foreach (var c in particles.Particles)
+        foreach (var particle in particles.Particles)
         {
-            if (c.Charge == 0f) continue;
-            Vector3 r = p - c.Position;
-            float d = Mathf.Max(r.magnitude, 0.2f);
-            field += r * (c.Charge / (d * d * d));
-            potential += c.Charge / d;
+            if (particle.Charge == 0f) continue;
+            Vector3 r = p - particle.Position;
+            float d2 = r.sqrMagnitude + 0.2f * 0.2f;
+            field += r * (particle.Charge / (d2 * Mathf.Sqrt(d2)));
         }
         return field;
+    }
+
+    void OnDestroy()
+    {
+        if (mesh) Destroy(mesh);
+        if (material) Destroy(material);
     }
 }

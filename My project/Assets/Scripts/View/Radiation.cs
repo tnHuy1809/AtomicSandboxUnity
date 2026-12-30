@@ -3,19 +3,84 @@ using UnityEngine;
 public class Radiation : MonoBehaviour
 {
     const float EvPerUnit = 103.64f, K = 0.138935f, Soft = 0.2f, Ry = 13.6f;
-    const float C = 2997.9f;  // Å/fs
+    const float C = 2997.92458f;  // Å/fs
+    const double RelativisticEvPerUnit = 103.6426965;
     const float MinEv = 0.1f; // bỏ qua photon quá yếu
 
     [SerializeField] DragDrop particles;
     [SerializeField] PhotonSystem photons;
     [SerializeField] float bremsBoost = 1e6f;   // 1 = thật
     [SerializeField] float captureBoost = 1e5f; // 1 = thật
+    [SerializeField] bool debugCapture = true;
+    [SerializeField, Range(0f, 1f)] float debugCaptureChance = 0.25f;
     [SerializeField] ParametersPanel panel;
     [SerializeField, Range(0f, 1f)] float boundDecayChance = 0.2f; // mỗi vòng quay
+    [SerializeField, Range(0f, 1f)] float temporaryAttachmentChance = 0.25f;
+    [SerializeField, Min(0.01f)] float metastableCaptureWindowEv = 0.5f;
+    [SerializeField, Min(0.000000000001f)] float metastableDisplayTimeScale = 1e-9f;
+    [SerializeField, Min(0.001f)] float annihilationRadius = 0.5f; // Å, bán kính minh họa
     double photonEv;
     float timer;
 
     double quantumEv;
+
+    /// Hủy cặp khi đường đi gần nhất trong bước hiện tại đi vào bán kính minh họa.
+    public bool TryAnnihilate(float dt)
+    {
+        var views = particles.Views;
+        for (int i = 0; i < views.Count; i++)
+        {
+            Particle a = views[i].Model;
+            if (a.Id != "positron") continue;
+            for (int j = 0; j < views.Count; j++)
+            {
+                Particle b = views[j].Model;
+                if (b.Id != "electron") continue;
+                Vector3 r = a.Position - b.Position, v = a.Velocity - b.Velocity;
+                float t = v.sqrMagnitude > 0f
+                    ? Mathf.Clamp(-Vector3.Dot(r, v) / v.sqrMagnitude, -dt, 0f) : 0f;
+                if ((r + v * t).sqrMagnitude > annihilationRadius * annihilationRadius) continue;
+
+                if (!FourMomentum(a, out double ea, out Vector3 pa) ||
+                    !FourMomentum(b, out double eb, out Vector3 pb)) continue;
+                double total = ea + eb;
+                Vector3 pc = pa + pb; // tổng p*c, đơn vị eV
+                double invariant = total * total - (double)pc.x * pc.x -
+                    (double)pc.y * pc.y - (double)pc.z * pc.z;
+                if (invariant <= 0d) continue;
+
+                // E1 từ điều kiện photon thứ hai cũng có p*c = E.
+                Vector3 dir1 = Random.onUnitSphere;
+                double e1 = invariant / (2d * (total - Vector3.Dot(pc, dir1)));
+                double e2 = total - e1;
+                Vector3 pc2 = pc - dir1 * (float)e1;
+                if (e1 <= 0d || e2 <= 0d || pc2.sqrMagnitude <= 0f) continue;
+
+                Vector3 origin = (a.Position * a.Mass + b.Position * b.Mass) / (a.Mass + b.Mass);
+                ParticleView positron = views[i], electron = views[j];
+                particles.Remove(positron);
+                particles.Remove(electron);
+                photons.Emit(origin, dir1, (float)e1, true);
+                photons.Emit(origin, pc2.normalized, (float)e2, true);
+                photonEv += total;
+                Debug.Log($"Annihilation e+ e-: gamma energies {e1:F1}, {e2:F1} eV; total momentum conserved.", this);
+                return true;
+            }
+        }
+        return false;
+    }
+
+    static bool FourMomentum(Particle particle, out double energy, out Vector3 pc)
+    {
+        double beta2 = particle.Velocity.sqrMagnitude / ((double)C * C);
+        energy = 0d;
+        pc = Vector3.zero;
+        if (particle.Mass <= 0f || beta2 >= 1d) return false;
+        double gamma = 1d / System.Math.Sqrt(1d - beta2);
+        energy = gamma * particle.Mass * RelativisticEvPerUnit * C * C;
+        pc = particle.Velocity * (float)(gamma * particle.Mass * RelativisticEvPerUnit * C);
+        return true;
+    }
 
     public void Apply(float dt)
     {
@@ -97,6 +162,7 @@ public class Radiation : MonoBehaviour
 
     void LateUpdate()
     {
+        DecayTemporaryAnions();
         var list = particles.Particles;
         if (list.Count == 0) { photonEv = 0; panel.Chart.Clear(); return; }
         if (!panel.Running || (timer += Time.deltaTime) < 0.1f) return;
@@ -114,7 +180,7 @@ public class Radiation : MonoBehaviour
         panel.Chart.Push(kinetic, potential, (float)photonEv);
     }
 
-    // H đã có đoạn riêng bên dưới, ở đây chỉ xét ion +1 với Z = 2..18
+    // Xét ion +1 và nguyên tử trung hòa nhận electron.
     bool CaptureByIon(float dt)
     {
         foreach (var view in particles.Views)
@@ -125,8 +191,61 @@ public class Radiation : MonoBehaviour
             foreach (var ion in particles.Particles)
             {
                 AtomDef atom = AtomCatalog.Find(ion.Id);
-                if (atom == null || Mathf.RoundToInt(ion.Charge) != 1) continue;
-                if (atom.protons < 2) continue;
+                if (atom == null) continue;
+
+                int q = Mathf.RoundToInt(ion.Charge);
+
+                // Cửa sổ bắt và xác suất là xấp xỉ minh họa. Tuổi thọ lấy từ bảng NIST.
+                if (q == 0 && IonizationCatalog.TryGetMetastable(atom.protons, out var state))
+                {
+                    Vector3 rMeta = e.Position - ion.Position, vMeta = e.Velocity - ion.Velocity;
+                    float radial = Vector3.Dot(rMeta, vMeta);
+                    if (rMeta.sqrMagnitude >= 25f || radial < 0f ||
+                        radial - vMeta.sqrMagnitude * dt >= 0f) continue;
+                    float muMeta = ion.Mass * e.Mass / (ion.Mass + e.Mass);
+                    float incomingMeta = 0.5f * muMeta * vMeta.sqrMagnitude * EvPerUnit;
+                    if (Mathf.Abs(incomingMeta - state.resonanceEnergyEv) > metastableCaptureWindowEv ||
+                        Random.value >= temporaryAttachmentChance) continue;
+                    ion.Velocity = (ion.Velocity * ion.Mass + e.Velocity * e.Mass) / (ion.Mass + e.Mass);
+                    ion.Charge = -1;
+                    ion.IsMetastableAnion = true;
+                    ion.TemporaryAnionEnergyEv = incomingMeta;
+                    ion.TemporaryAnionRemainingFs = -state.lifetimeUs * 1e9f * metastableDisplayTimeScale
+                        * Mathf.Log(Mathf.Clamp(Random.value, 0.000001f, 0.999999f));
+                    particles.Remove(view);
+                    Debug.Log($"Metastable anion formed: {state.state} (time compressed).");
+                    return true;
+                }
+
+                if (q == -1 && IonizationCatalog.TryGetTemporaryAnion(atom.protons,
+                        out float cost, out float lifetime))
+                {
+                    Vector3 separation = e.Position - ion.Position;
+                    Vector3 relative = e.Velocity - ion.Velocity;
+                    float radial = Vector3.Dot(separation, relative);
+                    if (separation.sqrMagnitude >= 25f || radial < 0f ||
+                        radial - relative.sqrMagnitude * dt >= 0f) continue;
+                    float reducedMass = ion.Mass * e.Mass / (ion.Mass + e.Mass);
+                    float incoming = 0.5f * reducedMass * relative.sqrMagnitude * EvPerUnit;
+                    if (incoming < cost || Random.value >= temporaryAttachmentChance) continue;
+
+                    ion.Velocity = (ion.Velocity * ion.Mass + e.Velocity * e.Mass) / (ion.Mass + e.Mass);
+                    ion.Charge = -2;
+                    ion.TemporaryAnionEnergyEv = incoming;
+                    ion.TemporaryAnionRemainingFs = -lifetime * Mathf.Log(Mathf.Clamp(Random.value, 0.000001f, 0.999999f));
+                    particles.Remove(view);
+                    Debug.Log($"Temporary anion formed: {atom.symbol}2-, illustrative lifetime.");
+                    return true;
+                }
+
+                // +1 → 0 hoặc 0 → -1
+                if (q != 1 && q != 0) continue;
+
+                float bindingEnergy = q == 1
+                    ? IonizationCatalog.IonizationEnergy(atom.protons, 0)
+                    : IonizationCatalog.IonizationEnergy(atom.protons, -1);
+
+                if (float.IsInfinity(bindingEnergy)) continue;
 
                 Vector3 r = e.Position - ion.Position, v = e.Velocity - ion.Velocity;
                 float vr = Vector3.Dot(r, v);
@@ -134,37 +253,69 @@ public class Radiation : MonoBehaviour
                 if (r.sqrMagnitude >= 25f || vr < 0f || vr - v.sqrMagnitude * dt >= 0f) continue;
 
                 float mu = ion.Mass * e.Mass / (ion.Mass + e.Mass);
+                // Nguyên tử trung hòa không có thế Coulomb đơn cực.
                 float energy = 0.5f * mu * v.sqrMagnitude * EvPerUnit
-                            - EvPerUnit * K / Mathf.Sqrt(r.sqrMagnitude + Soft * Soft);
-                float I = IonizationCatalog.IonizationEnergy(atom.protons, 0);
-                if (float.IsInfinity(I)) continue;
+                            - q * EvPerUnit * K / Mathf.Sqrt(r.sqrMagnitude + Soft * Soft);
+                float released = energy + bindingEnergy;
+                if (released <= 0f) continue;
 
-                if (energy <= 0f)
+                if (debugCapture)
+                {
+                    // One trial at closest approach, after the binding-energy check.
+                    if (Random.value >= debugCaptureChance) continue;
+                }
+                else if (energy <= 0f)
                 {
                     if (Random.value >= boundDecayChance) continue;
                 }
                 else
                 {
                     float E = Mathf.Max(energy, 0.01f);
-                    float sigma = 2.105e-6f * I * I / (E * (I + E));
+                    float sigma = 2.105e-6f * bindingEnergy * bindingEnergy / (E * (bindingEnergy + E));
                     float b = Vector3.Cross(r, v).magnitude / Mathf.Sqrt(2f * E / EvPerUnit / mu);
                     if (Mathf.PI * b * b >= captureBoost * sigma) continue;
                 }
 
                 ion.Velocity = (ion.Velocity * ion.Mass + e.Velocity * e.Mass) / (ion.Mass + e.Mass);
-                ion.Charge = 0f;              // đặt trước Remove để bảng thành phần đếm đúng
+                ion.Charge = q - 1;
+                ion.CapturedElectrons++;
                 particles.Remove(view);
 
-                float released = energy + I;
-                if (released > 0f)
-                {
-                    photons.Emit(ion.Position, Random.onUnitSphere, released);
-                    photonEv += released;
-                }
-                else quantumEv += released;
+                photons.Emit(ion.Position, Random.onUnitSphere, released);
+                photonEv += released;
+                if (debugCapture)
+                    Debug.Log($"Debug attachment: {atom.symbol}, charge {q} -> {q - 1}, photon {released:F3} eV.", this);
                 return true;                  // danh sách đã đổi, thoát ngay
             }
+
         }
         return false;
+    }
+
+    void DecayTemporaryAnions()
+    {
+        if (!panel.Running) return;
+        float dt = panel.Speed * 0.001f * Mathf.Min(Time.deltaTime, 1f / 30f);
+        var list = particles.Particles;
+        for (int i = list.Count - 1; i >= 0; i--)
+        {
+            Particle ion = list[i];
+            if (ion.TemporaryAnionRemainingFs <= 0f) continue;
+            ion.TemporaryAnionRemainingFs -= dt;
+            if (ion.TemporaryAnionRemainingFs > 0f) continue;
+
+            float energy = ion.TemporaryAnionEnergyEv;
+            float electronMass = Particle.DefaultMass;
+            float mu = ion.Mass * electronMass / (ion.Mass + electronMass);
+            Vector3 relative = Random.onUnitSphere * Mathf.Sqrt(2f * energy / (EvPerUnit * mu));
+            Vector3 centerVelocity = ion.Velocity;
+            ion.Velocity = centerVelocity - relative * (electronMass / (ion.Mass + electronMass));
+            ion.Charge = ion.IsMetastableAnion ? 0 : Mathf.RoundToInt(ion.Charge) + 1;
+            ion.IsMetastableAnion = false;
+            ion.TemporaryAnionRemainingFs = ion.TemporaryAnionEnergyEv = 0f;
+            particles.Spawn("electron", ion.Position + relative.normalized * 1f,
+                centerVelocity + relative * (ion.Mass / (ion.Mass + electronMass)));
+            Debug.Log($"Temporary anion decayed: {ion.Id}-, electron released.");
+        }
     }
 }

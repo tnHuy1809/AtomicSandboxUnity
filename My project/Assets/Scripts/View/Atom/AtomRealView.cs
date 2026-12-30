@@ -8,17 +8,22 @@ public class AtomRealView : MonoBehaviour
     const float CamDistance = 10f;
     const int Count = 300000;
     const int NucMax = 20000;
+    const int MaxAxisTicks = 6;
     const float Fm = 1e-5f; // Å trên mỗi fm
 
     [SerializeField] string elementId = "C";
     const float Lifetime = 0.5f;
     [SerializeField, Range(0.05f, 1f)] float brightness = 0.55f;
-    [SerializeField] float autoRotate = 0f; // độ/giây, 0 = đứng yên
     [SerializeField] float nucleonRate = 200f;
     [SerializeField, Min(0.01f)] float nucleonLifetime = 0.5f;
     Nucleus nucleus;
     [SerializeField] float fmPerSecond = 20f; // fm/c mỗi giây thực
     int ionCharge;
+    int extraElectronIndex = -1;
+    readonly List<(int n, int l, int m)> addedOrbitals = new();
+    bool IsExtra(int index) => extraElectronIndex >= 0 && index >= extraElectronIndex;
+    static readonly Color ExtraElectronColor = new(1f, 0.82f, 0.12f);
+    static readonly Color ExtraCloudColor = new(0.25f, 1f, 0.35f);
 
     float samplesPerSecond = 2000f;
 
@@ -35,6 +40,11 @@ public class AtomRealView : MonoBehaviour
     readonly float[] nucBorn = new float[NucMax];
     readonly bool[] nucProton = new bool[NucMax];
     readonly ParticleSystem.Particle[] nucDots = new ParticleSystem.Particle[NucMax];
+    readonly LineRenderer[] axisLines = new LineRenderer[3];
+    readonly LineRenderer[,] axisTicks = new LineRenderer[3, MaxAxisTicks * 2];
+    readonly Color[] axisColors = { new(1f, 0.36f, 0.32f), new(0.38f, 0.9f, 0.58f), new(0.34f, 0.65f, 1f) };
+    readonly List<(Vector3 position, string text, Color color)> axisLabels = new();
+    Material axisMaterial;
 
 
 
@@ -74,14 +84,18 @@ public class AtomRealView : MonoBehaviour
             return;
         }
 
-        ionCharge = Mathf.Max(0, Mathf.RoundToInt(AtomSceneSwitch.AtomCharge));
+        ionCharge = Mathf.RoundToInt(AtomSceneSwitch.AtomCharge);
 
-        foreach (var o in atom.orbitals)
+        bool metastable = AtomSceneSwitch.AtomMetastable && ionCharge == -1 &&
+            IonizationCatalog.TryGetMetastable(atom.protons, out _);
+        var displayOrbitals = new List<OrbitalDef>(atom.orbitals);
+        if (metastable && IonizationCatalog.TryGetMetastable(atom.protons, out var metaState))
+            displayOrbitals = IonizationCatalog.DisplayMetastableOrbitals(atom, metaState);
+        foreach (var o in displayOrbitals)
         {
             var orbital = new Orbital(o.n, o.l, o.m, o.zeff);
             Color color = AtomColorCatalog.Get(atom.id);
-            string name = o.n + "spdf".Substring(o.l, 1);
-            if (o.l == 1) name += o.m == 1 ? "x" : o.m == -1 ? "z" : "y";
+            string name = OrbitalName(o.n, o.l, o.m);
             names.Add(name);
             for (int i = 0; i < o.count; i++)
             {
@@ -94,6 +108,32 @@ public class AtomRealView : MonoBehaviour
             electrons.RemoveAt(electrons.Count - 1);
             orbitalOf.RemoveAt(orbitalOf.Count - 1);
         }
+        if (metastable)
+            extraElectronIndex = electrons.Count - 1;
+        else if (ionCharge <= -1)
+        {
+            AddExtraElectron();
+            if (ionCharge == -2 && IonizationCatalog.TryGetTemporaryAnion(atom.protons, out _, out _))
+                AddExtraElectron();
+            else if (ionCharge < -1)
+                Debug.LogWarning("This excess charge has no supported temporary state.", this);
+        }
+
+        if (AtomSceneSwitch.TryConsumeAtomRealSettings(out var settings))
+        {
+            scale = Mathf.Clamp(settings.scale, 0.5f, 5e5f);
+            yaw = settings.yaw;
+            pitch = settings.pitch;
+            samplesPerSecond = Mathf.Clamp(settings.samplesPerSecond, 10f, 100000f);
+            brightness = Mathf.Clamp(settings.brightness, 0.05f, 1f);
+            nucleonRate = Mathf.Max(0f, settings.nucleonRate);
+            nucleonLifetime = Mathf.Max(0.01f, settings.nucleonLifetime);
+            fmPerSecond = Mathf.Max(0f, settings.fmPerSecond);
+            view = Mathf.Clamp(settings.orbitalIndex, 0, names.Count - 1);
+            slice = settings.slice;
+            paused = settings.paused;
+        }
+
         electronPositions = new Vector3[electrons.Count];
         for (int i = 0; i < electrons.Count; i++)
             electronPositions[i] = electrons[i].orbital.Sample(out _);
@@ -129,18 +169,61 @@ public class AtomRealView : MonoBehaviour
             new Material(Shader.Find("Atom/ParticleGlow"));
 
         BuildNucleus();
+        BuildAxes();
+        int expectedCount = atom.protons - ionCharge;
+
+        Debug.Assert(
+            electrons.Count == expectedCount,
+            $"Electron count mismatch: {electrons.Count}/{expectedCount}"
+        );
     }
 
+    static string OrbitalName(int n, int l, int m)
+    {
+        string name = n + "spdf".Substring(l, 1);
+        if (l == 1) return name + (m == 1 ? "x" : m == -1 ? "z" : "y");
+        if (l > 1) return name + $" (m={m})";
+        return name;
+    }
+
+    void AddExtraElectron()
+    {
+        if (!IonizationCatalog.TryGetExtraOrbital(atom, addedOrbitals,
+                out int n, out int l, out int m, out int occupied, out float effectiveZ))
+        {
+            Debug.LogWarning($"No supported excess orbital for {atom.id}.", this);
+            return;
+        }
+        string name = OrbitalName(n, l, m);
+        if (!names.Contains(name)) names.Add(name);
+        if (extraElectronIndex < 0) extraElectronIndex = electrons.Count;
+        addedOrbitals.Add((n, l, m));
+        electrons.Add((new Orbital(n, l, m, effectiveZ), ExtraCloudColor, occupied == 1 ? -1 : 1));
+        orbitalOf.Add(name);
+    }
     void Update()
     {
         if (Keyboard.current?.escapeKey.wasPressedThisFrame == true)
         {
+            AtomSceneSwitch.SaveAtomRealSettings(new AtomSceneSwitch.AtomRealSettings
+            {
+                scale = scale,
+                yaw = yaw,
+                pitch = pitch,
+                samplesPerSecond = samplesPerSecond,
+                brightness = brightness,
+                nucleonRate = nucleonRate,
+                nucleonLifetime = nucleonLifetime,
+                fmPerSecond = fmPerSecond,
+                orbitalIndex = view,
+                slice = slice,
+                paused = paused
+            });
             AtomSceneSwitch.Back();
             return;
         }
         var keys = Keyboard.current;
         if (keys?.spaceKey.wasPressedThisFrame == true) SetPaused(!paused);
-        if (electrons.Count == 0) return;
         var mouse = Mouse.current;
         if (mouse != null)
         {
@@ -194,7 +277,6 @@ public class AtomRealView : MonoBehaviour
                     nucActive = Mathf.Min(nucActive + 1, NucMax);
                 }
             }
-            yaw += autoRotate * Time.deltaTime;
         }
 
         var rot = Quaternion.Euler(pitch, yaw, 0f);
@@ -207,9 +289,10 @@ public class AtomRealView : MonoBehaviour
             int e = owner[i];
             Vector3 p = rot * points[i] * scale;
             if (slice && Mathf.Abs(p.z) > 0.05f * scale) continue; // lát dày 0,1 Å
-            if (p.sqrMagnitude > 400f) continue; // ngoài khung nhìn
+            if (!IsExtra(e) && p.sqrMagnitude > 400f) continue; // ngoài khung nhìn
 
-            Color c = view == 0 ? electrons[e].color : positive[i] ? new Color(0.3f, 0.5f, 1f) : new Color(1f, 0.3f, 0.3f);
+            Color c = IsExtra(e) ? ExtraCloudColor :
+                view == 0 ? electrons[e].color : positive[i] ? new Color(0.3f, 0.5f, 1f) : new Color(1f, 0.3f, 0.3f);
             float near = Mathf.InverseLerp(1.5f * scale, -1.5f * scale, p.z); // 1 = gần camera
             c.a = life * brightness * Mathf.Lerp(0.15f, 1f, near);
             dots[used++] = new ParticleSystem.Particle
@@ -227,8 +310,8 @@ public class AtomRealView : MonoBehaviour
         {
             Vector3 p = rot * electronPositions[e] * scale;
             if (slice && Mathf.Abs(p.z) > 0.05f * scale) continue;
-            if (p.sqrMagnitude > 400f) continue;
-            Color spinColor = electrons[e].spin > 0
+            if (!IsExtra(e) && p.sqrMagnitude > 400f) continue;
+            Color spinColor = IsExtra(e) ? ExtraElectronColor : electrons[e].spin > 0
                 ? new Color(0.25f, 0.78f, 1f)
                 : new Color(1f, 0.58f, 0.28f);
             electronDots[liveElectronCount++] = new ParticleSystem.Particle
@@ -273,6 +356,96 @@ public class AtomRealView : MonoBehaviour
             }
             nucPs.SetParticles(nucDots, usedNucDots);
         }
+
+        UpdateAxes(rot);
+    }
+
+    void BuildAxes()
+    {
+        axisMaterial = new Material(Shader.Find("Sprites/Default"));
+        string[] names = { "X", "Y", "Z" };
+        for (int axis = 0; axis < 3; axis++)
+        {
+            axisLines[axis] = CreateAxisLine($"Axis {names[axis]}", axisColors[axis]);
+            for (int tick = 0; tick < MaxAxisTicks * 2; tick++)
+                axisTicks[axis, tick] = CreateAxisLine($"Axis {names[axis]} tick {tick}", axisColors[axis]);
+        }
+    }
+
+    LineRenderer CreateAxisLine(string objectName, Color color)
+    {
+        var line = new GameObject(objectName).AddComponent<LineRenderer>();
+        line.useWorldSpace = true;
+        line.positionCount = 2;
+        line.sharedMaterial = axisMaterial;
+        line.startColor = line.endColor = color;
+        line.numCapVertices = 2;
+        return line;
+    }
+
+    void UpdateAxes(Quaternion rotation)
+    {
+        Camera cam = Camera.main;
+        if (!cam) return;
+
+        float depth = Mathf.Max(Vector3.Dot(-cam.transform.position, cam.transform.forward), cam.nearClipPlane);
+        float unitsPerPixel = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / cam.pixelHeight;
+        float stepAngstrom = NiceAxisStep(70f * unitsPerPixel / scale);
+        float halfLengthAngstrom = 0.42f * Mathf.Min(cam.pixelWidth, cam.pixelHeight) * unitsPerPixel / scale;
+        int ticksPerSide = Mathf.Clamp(Mathf.FloorToInt(halfLengthAngstrom / stepAngstrom), 1, MaxAxisTicks);
+        Vector3[] directions = { rotation * Vector3.right, rotation * Vector3.up, rotation * Vector3.forward };
+        float lineWidth = Mathf.Max(unitsPerPixel * 1.4f, 0.00001f);
+        axisLabels.Clear();
+
+        for (int axis = 0; axis < 3; axis++)
+        {
+            Vector3 direction = directions[axis].normalized;
+            Vector3 end = direction * halfLengthAngstrom * scale;
+            axisLines[axis].startWidth = axisLines[axis].endWidth = lineWidth;
+            axisLines[axis].SetPosition(0, -end);
+            axisLines[axis].SetPosition(1, end);
+
+            Vector3 perpendicular = Vector3.Cross(direction, cam.transform.forward);
+            if (perpendicular.sqrMagnitude < 0.001f) perpendicular = Vector3.Cross(direction, cam.transform.up);
+            perpendicular.Normalize();
+            float tickHalfLength = unitsPerPixel * 4f;
+
+            for (int i = 1; i <= MaxAxisTicks; i++)
+            {
+                bool visible = i <= ticksPerSide;
+                for (int signIndex = 0; signIndex < 2; signIndex++)
+                {
+                    int sign = signIndex == 0 ? -1 : 1;
+                    LineRenderer tickLine = axisTicks[axis, (i - 1) * 2 + signIndex];
+                    tickLine.enabled = visible;
+                    if (!visible) continue;
+
+                    Vector3 position = direction * (sign * i * stepAngstrom * scale);
+                    tickLine.startWidth = tickLine.endWidth = lineWidth;
+                    tickLine.SetPosition(0, position - perpendicular * tickHalfLength);
+                    tickLine.SetPosition(1, position + perpendicular * tickHalfLength);
+                    axisLabels.Add((position + perpendicular * (tickHalfLength * 2f),
+                        FormatAxisValue(sign * i * stepAngstrom), axisColors[axis]));
+                }
+            }
+
+            axisLabels.Add((end, "XYZ"[axis] + " (Å)", axisColors[axis]));
+        }
+    }
+
+    static float NiceAxisStep(float raw)
+    {
+        raw = Mathf.Max(raw, 0.000001f);
+        float power = Mathf.Pow(10f, Mathf.Floor(Mathf.Log10(raw)));
+        float normalized = raw / power;
+        float nice = normalized <= 1f ? 1f : normalized <= 2f ? 2f : normalized <= 5f ? 5f : 10f;
+        return nice * power;
+    }
+
+    static string FormatAxisValue(float value)
+    {
+        int decimals = Mathf.Clamp(Mathf.CeilToInt(-Mathf.Log10(Mathf.Abs(value))) + 1, 0, 6);
+        return value.ToString(decimals == 0 ? "0" : "0." + new string('#', decimals)) + " Å";
     }
 
     void BuildNucleus()
@@ -327,15 +500,18 @@ public class AtomRealView : MonoBehaviour
         trailRenderer.enableGPUInstancing = true;
     }
 
+    bool shortcutHelpOpen;
+
     void OnGUI()
     {
         if (atom == null) return;
         EnsurePanelStyles();
+        DrawAxisLabels();
 
         float width = Mathf.Min(340f, Screen.width - 32f);
         float gridContentHeight = Mathf.Ceil(names.Count / 3f) * 30f;
         float gridHeight = Mathf.Min(gridContentHeight, 150f);
-        float panelHeight = 328f + gridHeight;
+        float panelHeight = 328f + gridHeight + (shortcutHelpOpen ? 116f : 0f);
         var panel = new Rect(16f, 16f, width, Mathf.Min(panelHeight, Screen.height - 32f));
         GUI.DrawTexture(panel, panelTexture);
 
@@ -344,7 +520,11 @@ public class AtomRealView : MonoBehaviour
         float y = panel.y + 16f;
         GUI.DrawTexture(new Rect(x, y + 2f, 4f, 26f), accentTexture);
         GUI.Label(new Rect(x + 13f, y, contentWidth - 52f, 26f), "ATOM VIEW", titleStyle);
-        GUI.Label(new Rect(x + 13f, y + 27f, contentWidth - 13f, 20f), atom.id, mutedStyle);
+        string title = atom.id;
+        if (AtomSceneSwitch.AtomMetastable && ionCharge == -1 &&
+            IonizationCatalog.TryGetMetastable(atom.protons, out var state))
+            title = $"{state.state} · {state.lifetimeUs:G4} µs";
+        GUI.Label(new Rect(x + 13f, y + 27f, contentWidth - 13f, 20f), title, mutedStyle);
         if (GUI.Button(new Rect(x + contentWidth - 34f, y - 2f, 32f, 32f),
                 paused ? "▶" : "Ⅱ", pauseButtonStyle))
             SetPaused(!paused);
@@ -394,7 +574,33 @@ public class AtomRealView : MonoBehaviour
         GUI.Label(new Rect(x, y, contentWidth, 18f), "Spin: ↑ blue     ↓ orange", mutedStyle);
         y += 22f;
         GUI.DrawTexture(new Rect(x, y, contentWidth, 1f), accentTexture);
-        GUI.Label(new Rect(x, y + 9f, contentWidth, 22f), "SPACE   Pause / resume     ·     ESC   Return", mutedStyle);
+        if (GUI.Button(new Rect(x, y + 8f, contentWidth, 24f),
+                shortcutHelpOpen ? "▼  Hướng dẫn phím tắt" : "▶  Hướng dẫn phím tắt"))
+            shortcutHelpOpen = !shortcutHelpOpen;
+        if (shortcutHelpOpen)
+        {
+            GUI.Label(new Rect(x, y + 36f, contentWidth, 20f), "Space  ·  Tạm dừng / tiếp tục", mutedStyle);
+            GUI.Label(new Rect(x, y + 54f, contentWidth, 20f), "Esc  ·  Lưu cấu hình và về Sandbox", mutedStyle);
+            GUI.Label(new Rect(x, y + 72f, contentWidth, 20f), "Chuột phải + rê  ·  Xoay góc nhìn", mutedStyle);
+            GUI.Label(new Rect(x, y + 90f, contentWidth, 20f), "Con lăn  ·  Phóng to / thu nhỏ", mutedStyle);
+            GUI.Label(new Rect(x, y + 108f, contentWidth, 20f), "1  ·  Đặt lại mức zoom mặc định", mutedStyle);
+        }
+    }
+
+    void DrawAxisLabels()
+    {
+        Camera cam = Camera.main;
+        if (!cam) return;
+
+        Color previous = GUI.color;
+        foreach (var label in axisLabels)
+        {
+            Vector3 screen = cam.WorldToScreenPoint(label.position);
+            if (screen.z <= 0f) continue;
+            GUI.color = label.color;
+            GUI.Label(new Rect(screen.x + 4f, Screen.height - screen.y - 9f, 55f, 18f), label.text, mutedStyle);
+        }
+        GUI.color = previous;
     }
 
     void RefreshVisibleElectrons()
@@ -527,5 +733,10 @@ public class AtomRealView : MonoBehaviour
         if (nucleusRoot) Destroy(nucleusRoot.gameObject);
         if (protonMaterial) Destroy(protonMaterial);
         if (neutronMaterial) Destroy(neutronMaterial);
+        foreach (LineRenderer line in axisLines)
+            if (line) Destroy(line.gameObject);
+        foreach (LineRenderer line in axisTicks)
+            if (line) Destroy(line.gameObject);
+        if (axisMaterial) Destroy(axisMaterial);
     }
 }

@@ -17,6 +17,14 @@ public class Photoionization : MonoBehaviour
 
     [SerializeField] DragDrop particles;
 
+    static float DetachmentThreshold(Particle particle, AtomDef atom)
+    {
+        if (particle.IsMetastableAnion &&
+            IonizationCatalog.TryGetMetastable(atom.protons, out var state))
+            return -state.resonanceEnergyEv;
+        return IonizationEnergy(atom.protons, Mathf.RoundToInt(particle.Charge));
+    }
+
     /// Xét đoạn đường photon vừa đi: từ `from` đến `to` (Å, tính từ origin).
     /// Trả về true nếu photon bị hấp thụ.
     public bool TryAbsorb(Vector3 origin, Vector3 direction, float from, float to, float energyEv)
@@ -31,7 +39,7 @@ public class Photoionization : MonoBehaviour
             AtomDef atom = AtomCatalog.Find(p.Id);
             if (atom == null) continue;
             int charge = Mathf.RoundToInt(p.Charge);
-            float threshold = IonizationEnergy(atom.protons, charge);
+            float threshold = DetachmentThreshold(p, atom);
             if (float.IsInfinity(threshold) || energyEv < threshold) continue;
 
             float radius = Mathf.Max(p.Diameter * 0.5f, 0.5f);
@@ -48,7 +56,7 @@ public class Photoionization : MonoBehaviour
         }
 
         if (!hit) return false;
-        Ionize(hit, hitAtom, energyEv, IonizationEnergy(hitAtom.protons, Mathf.RoundToInt(hit.Model.Charge)));
+        Ionize(hit, hitAtom, energyEv, DetachmentThreshold(hit.Model, hitAtom));
         return true;
     }
 
@@ -58,18 +66,27 @@ public class Photoionization : MonoBehaviour
         Vector3 center = ion.Position, velocity = ion.Velocity;
         float distance = Mathf.Max(ion.Diameter * 0.5f, 0.5f) + 0.5f;
         Vector3 direction = Random.onUnitSphere;
+        int oldCharge = Mathf.RoundToInt(ion.Charge);
 
         // Bảo toàn năng lượng: ra xa vô cực electron còn lại đúng E - I
         float kinetic = energyEv - ionizationEnergy
-                      + CoulombEv / Mathf.Sqrt(distance * distance + 0.04f);
+                      + (oldCharge + 1) * CoulombEv / Mathf.Sqrt(distance * distance + 0.04f);
         float speed = Mathf.Sqrt(2f * kinetic / (EvPerUnit * Particle.DefaultMass));
 
-        if (atom.protons == 1)   // H mất electron thì chỉ còn proton
+        if (atom.protons == 1 && oldCharge == 0)
         {
+            // H → H+ + electron
             particles.Remove(view);
             particles.Spawn("proton", center, velocity);
         }
-        else ion.Charge = Mathf.Min(ion.Charge + 1f, MaxIonCharge(atom.protons)); // đặt trước Spawn để bảng đếm đúng
+        else
+            {
+                // H- → H hoặc nguyên tố khác mất một electron
+                ion.Charge = oldCharge + 1;
+                ion.CapturedElectrons = Mathf.Max(0, ion.CapturedElectrons - 1);
+                ion.IsMetastableAnion = false;
+                ion.TemporaryAnionRemainingFs = ion.TemporaryAnionEnergyEv = 0f;
+            }
 
         particles.Spawn("electron", center + direction * distance, velocity + direction * speed);
     }

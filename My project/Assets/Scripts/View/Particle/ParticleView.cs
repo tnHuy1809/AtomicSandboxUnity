@@ -26,7 +26,7 @@ public class ParticleView : MonoBehaviour
 
             int charge = Mathf.RoundToInt(model.Charge);
             if (charge == 0) return atom.symbol;
-            return atom.symbol + ToSuperscriptCharge(charge);
+            return atom.symbol + ToSuperscriptCharge(charge) + (model.IsMetastableAnion ? "*" : "");
         }
     }
 

@@ -13,7 +13,8 @@ public class ParticleLauncher : MonoBehaviour
     void Update()
     {
         var mouse = Mouse.current;
-        if (mouse == null || !panel.LaunchMode || particles.LaunchId == null || !mouse.leftButton.wasPressedThisFrame) return;
+        if (mouse == null || mouse.rightButton.wasPressedThisFrame || !panel.LaunchMode
+            || particles.LaunchId == null || !mouse.leftButton.wasPressedThisFrame) return;
 
         Vector2 pointer = mouse.position.ReadValue();
         if (ParametersPanel.IsPointerOverUI(pointer) || CreativeBar.IsPointerOverUI(pointer)

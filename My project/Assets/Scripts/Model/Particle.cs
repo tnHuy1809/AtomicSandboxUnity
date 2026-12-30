@@ -26,6 +26,9 @@ public class Particle
 
     public int SpinZ;                      // hạt tự do
     public int ElectronSpin, ProtonSpin;   // dùng cho H
+    public float TemporaryAnionRemainingFs, TemporaryAnionEnergyEv;
+    public bool IsMetastableAnion;
+    public int CapturedElectrons;
 
     public static int RandomSpin() => Random.value < 0.5f ? 1 : -1;
     

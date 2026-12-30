@@ -55,10 +55,27 @@ public class ParticleSelector : MonoBehaviour
 
         selection.RemoveAll(v => !v); // hạt đã bị hủy
 
+        if (ParametersPanel.LaunchModeActive && dragging)
+        {
+            dragging = IsDragging = pointerCanSelect = false;
+            pressed = null;
+            dragOrigins.Clear();
+        }
+
         bool overUI = CreativeBar.PointerOver || ParametersPanel.PointerOver
-            || ParticleInspector.PointerOver;
+            || ParticleInspector.PointerOver || particles.IsPlacementPreview
+            || particles.PlacementClickedThisFrame;
         Vector2 pointer = mouse.position.ReadValue();
         ParticleView hovered = overUI ? null : Pick(cam, pointer);
+        if (mouse.rightButton.wasPressedThisFrame)
+        {
+            if (dragging)
+                foreach (var (view, position) in dragOrigins)
+                    if (view) particles.Move(view, position);
+            dragging = IsDragging = pointerCanSelect = false;
+            pressed = null;
+            dragOrigins.Clear();
+        }
         // Ctrl (hoặc Cmd trên Mac)
         bool multi = keys != null && (keys.ctrlKey.isPressed
             || keys.leftMetaKey.isPressed || keys.rightMetaKey.isPressed);
@@ -84,7 +101,7 @@ public class ParticleSelector : MonoBehaviour
             }
         }
 
-        if (mouse.leftButton.isPressed && pressed && pressed.transform != chamberCamera.Target)
+        if (!ParametersPanel.LaunchModeActive && mouse.leftButton.isPressed && pressed && pressed.transform != chamberCamera.Target)
         {
             if (!dragging && Vector2.Distance(pointerDownPosition, pointer) > clickDragThreshold)
             {

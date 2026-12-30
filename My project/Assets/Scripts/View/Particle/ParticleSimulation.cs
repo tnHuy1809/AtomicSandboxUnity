@@ -26,12 +26,13 @@ public class ParticleSimulation : MonoBehaviour
         var keys = Keyboard.current;
         bool cameraMoving = keys != null &&
             (keys.wKey.isPressed || keys.aKey.isPressed || keys.sKey.isPressed || keys.dKey.isPressed
-            || keys.eKey.isPressed || keys.xKey.isPressed || keys.qKey.isPressed);
+            || keys.eKey.isPressed || keys.xKey.isPressed);
         bool pointerHeld = Mouse.current?.leftButton.isPressed == true;
 
         for (int i = 0; i < steps; i++)
         {
             Step(dt);
+            if (radiationOn) radiation.TryAnnihilate(dt);
             if (radiationOn && !pointerHeld && !cameraMoving && !ParticleSelector.IsDragging)
                 radiation.Apply(dt);
         }

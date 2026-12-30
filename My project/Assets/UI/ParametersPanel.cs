@@ -16,7 +16,7 @@ public class ParametersPanel : MonoBehaviour
     [SerializeField] private BoxFieldView boxField;
     public float PhotonWavelength { get; private set; } = 500f; // nm
     public static bool PointerOver { get; private set; }
-    public static bool Typing { get; private set; }
+    public static bool Typing => DoubleClickInput.IsEditing;
 
     private static VisualElement rootElement;
 
@@ -31,35 +31,80 @@ public class ParametersPanel : MonoBehaviour
     public static void BlurFocusedInput()
     {
         rootElement?.focusController?.focusedElement?.Blur();
-        Typing = false;
+        DoubleClickInput.EndEditing();
     }
 
     public float Temperature { get; private set; } = 300f;   // K
     public float Speed { get; private set; } = 1000f;        // as/s
     public float LaunchVelocity { get; private set; } = 20f; // Å/fs
-    public int ChamberScale { get; private set; } = 1;
+    public float ChamberScale { get; private set; } = 1f;
     public bool Running { get; private set; } = true;
     public float WallLoss { get; private set; } = 0f;   // 0 = đàn hồi
+
+    // Chỉ giữ trạng thái khi chuyển scene sang AtomReal.
+    struct SceneSettings
+    {
+        public float speed, wallLoss, velocity, wavelength, scale, temperature;
+        public double elapsed;
+        public bool running, launch, field, box, xy, xz, yz, trail;
+    }
+
+    static SceneSettings? pendingSettings;
+    bool fieldOn, boxOn, showXY, showXZ = true, showYZ;
+
+    public void SaveForSceneSwitch()
+    {
+        pendingSettings = new SceneSettings
+        {
+            speed = Speed, wallLoss = WallLoss, velocity = LaunchVelocity,
+            wavelength = PhotonWavelength, scale = ChamberScale, temperature = Temperature,
+            elapsed = elapsedFs, running = Running, launch = LaunchMode,
+            field = fieldOn, box = boxOn, xy = showXY, xz = showXZ, yz = showYZ,
+            trail = ParticleView.ShowTrail
+        };
+    }
 
     public EnergyChart Chart { get; private set; }
 
     private const float MinLaunchVelocity = 0f;
     private const float MaxLaunchVelocity = 100f;
 
-    public event System.Action<int> ChamberScaleChanged;
+    public event System.Action<float> ChamberScaleChanged;
     public event System.Action<bool, bool, bool> GridPlanesChanged;
     public event System.Action ResetClicked;
 
     private VisualElement panel;
     private Label status, measuredT, pressure, ideal, volume, time, total, protons, neutrons, electrons, charge, state;
     private Button pauseButton;
+    private System.Action toggleLaunch;
     private double elapsedFs;
     private int particleCount;
 
     private void OnEnable()
     {
         LaunchMode = false;
+        if (pendingSettings is SceneSettings settings)
+        {
+            pendingSettings = null;
+            Speed = settings.speed;
+            WallLoss = settings.wallLoss;
+            LaunchVelocity = settings.velocity;
+            PhotonWavelength = settings.wavelength;
+            ChamberScale = settings.scale;
+            Temperature = settings.temperature;
+            elapsedFs = settings.elapsed;
+            Running = settings.running;
+            LaunchMode = settings.launch;
+            fieldOn = settings.field;
+            boxOn = settings.box;
+            showXY = settings.xy;
+            showXZ = settings.xz;
+            showYZ = settings.yz;
+            ParticleView.ShowTrail = settings.trail;
+        }
+        LaunchModeActive = LaunchMode;
         var root = GetComponent<UIDocument>().rootVisualElement;
+        DoubleClickInput.Install(root);
         root.Clear();
         root.styleSheets.Add(style);
         root.pickingMode = PickingMode.Ignore;
@@ -83,6 +128,49 @@ public class ParametersPanel : MonoBehaviour
         scroll.AddToClassList("body");
         panel.Add(scroll);
 
+        var help = Section(scroll, "KEYBOARD & MOUSE");
+        var helpToggle = new Button { text = "▶  Hướng dẫn phím tắt" };
+        help.Add(helpToggle);
+        var helpBody = Box(help, "shortcut-help");
+        helpBody.style.display = DisplayStyle.None;
+        foreach (string line in new[]
+        {
+            "W / S  ·  Camera tiến / lùi",
+            "A / D  ·  Camera sang trái / phải",
+            "E / X  ·  Camera lên / xuống",
+            "Q  ·  Bật / tắt Launch Mode",
+            "Shift trái + di chuyển  ·  Tăng tốc camera",
+            "Giữ chuột phải + rê  ·  Xoay camera",
+            "Con lăn  ·  Zoom camera",
+            "Click trái  ·  Chọn hạt",
+            "Ctrl + click  ·  Thêm / bỏ hạt khỏi nhóm chọn",
+            "Ctrl + A  ·  Chọn tất cả hạt",
+            "Giữ trái + kéo  ·  Di chuyển hạt đã chọn",
+            "Nhấp đúp hạt  ·  Focus và xoay quanh hạt",
+            "Delete / Backspace  ·  Xóa nhóm đã chọn",
+            "1  ·  Mở AtomReal cho hạt đang chọn",
+            "Space  ·  Tạm dừng / tiếp tục mô phỏng",
+            "P  ·  Phát photon theo hướng phải camera",
+            "Nhấp đúp ô nhập  ·  Bắt đầu nhập",
+            "Enter / Esc hoặc click ngoài  ·  Kết thúc nhập",
+            "Khi focus hạt, phím di chuyển hoặc Esc  ·  Thoát focus",
+            "Kéo thẻ từ bar vào buồng  ·  Tạo hạt",
+            "Con lăn trên bar  ·  Cuộn danh sách thẻ",
+            "Kéo thanh nắm của bar  ·  Đổi chiều cao bar",
+            "Chế độ Launch: chọn hạt trên bar, click trong buồng để phóng"
+        })
+        {
+            var hint = new Label(line) { pickingMode = PickingMode.Ignore };
+            hint.AddToClassList("shortcut-line");
+            helpBody.Add(hint);
+        }
+        bool helpOpen = false;
+        helpToggle.clicked += () =>
+        {
+            helpOpen = !helpOpen;
+            helpBody.style.display = helpOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            helpToggle.text = helpOpen ? "▼  Hướng dẫn phím tắt" : "▶  Hướng dẫn phím tắt";
+        };
         var c = Section(scroll, "CONTROLS");
         
         Control(c, "Simulation speed", "as/s", 0.0005f, 25000f, Speed, v => Speed = v, decimals: 5);
@@ -141,14 +229,13 @@ public class ParametersPanel : MonoBehaviour
             }
             else velocityField.AddToClassList("invalid");
         });
-        velocityField.RegisterCallback<FocusInEvent>(_ => Typing = true);
+        DoubleClickInput.Configure(velocityField);
         velocityField.RegisterCallback<FocusOutEvent>(_ =>
         {
-            Typing = false;
             SetLaunchVelocity(LaunchVelocity);
         });
         SetLaunchVelocity(LaunchVelocity);
-        launchVelocityControl.SetEnabled(false);
+        launchVelocityControl.SetEnabled(LaunchMode);
         Label photonInfo = null;
         void SetWavelength(float nm)
         {
@@ -160,24 +247,27 @@ public class ParametersPanel : MonoBehaviour
             string band = nm < 380f ? "Tử ngoại / tia X" : nm > 750f ? "Hồng ngoại" : "Nhìn thấy";
             photonInfo.text = $"● {band} · E = {1239.842f / nm:0.###} eV";
         }
-        Control(c, "Photon wavelength", "nm", 10f, 2000f, PhotonWavelength, SetWavelength, decimals: 1);
+        Control(c, "Photon wavelength", "nm", 0.1f, 2000f, PhotonWavelength, SetWavelength, decimals: 1);
         photonInfo = Text(c, "", "status");
         SetWavelength(PhotonWavelength);
 
         //Launch mode button
         Button launch = null;
-        launch = Btn(c, "Launch: OFF", "btn", () =>
+        toggleLaunch = () =>
         {
             LaunchMode = !LaunchMode;
+            LaunchModeActive = LaunchMode;
             launch.text = LaunchMode ? "Launch: ON" : "Launch: OFF";
             launch.EnableInClassList("active", LaunchMode);
             launchVelocityControl.SetEnabled(LaunchMode);
-        });
+        };
+        launch = Btn(c, LaunchMode ? "Launch: ON" : "Launch: OFF", "btn", () => toggleLaunch());
+        launch.tooltip = "Q · Bật / tắt Launch Mode";
+        launch.EnableInClassList("active", LaunchMode);
 
         //electric field
-        bool fieldOn = false;
         Button fieldButton = null;
-        fieldButton = Btn(c, "Electric field: OFF", "btn", () =>
+        fieldButton = Btn(c, fieldOn ? "Electric field: ON" : "Electric field: OFF", "btn", () =>
         {
             if (!fieldView)
             {
@@ -189,11 +279,11 @@ public class ParametersPanel : MonoBehaviour
             fieldButton.text = fieldOn ? "Electric field: ON" : "Electric field: OFF";
             fieldButton.EnableInClassList("active", fieldOn);
         });
+        fieldButton.EnableInClassList("active", fieldOn);
 
         //electric field all of box
-        bool boxOn = false;
         Button boxButton = null;
-        boxButton = Btn(c, "Box field: OFF", "btn", () =>
+        boxButton = Btn(c, boxOn ? "Box field: ON" : "Box field: OFF", "btn", () =>
         {
             if (!boxField) return;
             boxOn = !boxOn;
@@ -201,10 +291,11 @@ public class ParametersPanel : MonoBehaviour
             boxButton.text = boxOn ? "Box field: ON" : "Box field: OFF";
             boxButton.EnableInClassList("active", boxOn);
         });
+        boxButton.EnableInClassList("active", boxOn);
 
         // Trail button
         Button trailButton = null;
-        trailButton = Btn(c, "Trail: ON", "btn", () =>
+        trailButton = Btn(c, ParticleView.ShowTrail ? "Trail: ON" : "Trail: OFF", "btn", () =>
         {
             ParticleView.ShowTrail = !ParticleView.ShowTrail;
             trailButton.text = ParticleView.ShowTrail ? "Trail: ON" : "Trail: OFF";
@@ -212,25 +303,33 @@ public class ParametersPanel : MonoBehaviour
 
         
 
-        var size = Box(Section(scroll, "CHAMBER SIZE"), "segments");
-        foreach (var s in new[] { 1, 5, 10 })
+        var size = Section(scroll, "CHAMBER SIZE");
+        var scaleRow = Box(size, "row");
+        Text(scaleRow, "Scale", "name");
+        var scaleValue = Text(scaleRow, $"{ChamberScale:0.00}x", "value");
+        var scaleSlider = new Slider(1f, 10f) { value = ChamberScale, focusable = false };
+        scaleSlider.AddToClassList("chamber-scale-slider");
+        size.Add(scaleSlider);
+        var scaleLimits = Box(size, "row");
+        Text(scaleLimits, "1x", "limit");
+        Text(scaleLimits, "10x", "limit");
+
+        void ApplyChamberScale(float scale)
         {
-            Button b = null;
-            b = Btn(size, s + "x", "segment", () =>
-            {
-                ChamberScale = s;
-                Debug.Log($"Applied parameter 'Chamber scale': {s}x.", this);
-                foreach (var other in size.Children()) other.EnableInClassList("active", other == b);
-                UpdateDerived();
-                ChamberScaleChanged?.Invoke(s);
-            });
-            b.EnableInClassList("active", s == ChamberScale);
+            ChamberScale = scale;
+            scaleValue.text = $"{scale:0.00}x";
+            UpdateDerived();
+            ChamberScaleChanged?.Invoke(scale);
         }
 
+        scaleSlider.RegisterValueChangedCallback(e => ApplyChamberScale(e.newValue));
+        scaleSlider.RegisterCallback<PointerUpEvent>(_ =>
+            Debug.Log($"Applied parameter 'Chamber scale': {ChamberScale:0.00}x.", this));
+
         var gridSection = Section(scroll, "CHAMBER GRID");
-        var xyGrid = new Toggle("XY") { value = true };
-        var xzGrid = new Toggle("XZ") { value = true };
-        var yzGrid = new Toggle("YZ") { value = true };
+        var xyGrid = new Toggle("XY") { value = showXY };
+        var xzGrid = new Toggle("XZ") { value = showXZ };
+        var yzGrid = new Toggle("YZ") { value = showYZ };
         xyGrid.AddToClassList("grid-toggle");
         xzGrid.AddToClassList("grid-toggle");
         yzGrid.AddToClassList("grid-toggle");
@@ -240,6 +339,9 @@ public class ParametersPanel : MonoBehaviour
 
         void ApplyGridPlanes()
         {
+            showXY = xyGrid.value;
+            showXZ = xzGrid.value;
+            showYZ = yzGrid.value;
             GridPlanesChanged?.Invoke(xyGrid.value, xzGrid.value, yzGrid.value);
             Debug.Log($"Applied parameter 'Chamber grid': XY={xyGrid.value}, XZ={xzGrid.value}, YZ={yzGrid.value}.", this);
         }
@@ -267,17 +369,34 @@ public class ParametersPanel : MonoBehaviour
 
         SetMeasurements(null, null);
         SetComposition(0, 0, 0, 0, 0);
+        RefreshRunState();
+    }
+
+    public void GetGridPlanes(out bool xy, out bool xz, out bool yz)
+    {
+        xy = showXY; xz = showXZ; yz = showYZ;
+    }
+
+    void Start()
+    {
+        // Các renderer được khởi tạo trong Awake.
+        if (fieldView) fieldView.SetVisible(fieldOn);
+        if (boxField) boxField.SetVisible(boxOn);
     }
 
     private void OnDisable()
     {
-        PointerOver = Typing = false;
+        LaunchModeActive = false;
+        PointerOver = false;
+        DoubleClickInput.EndEditing();
         rootElement = null;
     }
 
     private void Update()
     {
         var keyboard = Keyboard.current;
+        if (keyboard != null && keyboard.qKey.wasPressedThisFrame && !Typing)
+            toggleLaunch?.Invoke();
         if (keyboard != null && keyboard.spaceKey.wasPressedThisFrame && !Typing)
             ToggleRunning();
 
@@ -291,6 +410,11 @@ public class ParametersPanel : MonoBehaviour
     {
         Running = !Running;
         Debug.Log($"Applied parameter 'Simulation state': {(Running ? "Running" : "Paused")}.", this);
+        RefreshRunState();
+    }
+
+    private void RefreshRunState()
+    {
         if (pauseButton != null) pauseButton.text = Running ? "Pause" : "Play";
         if (status == null) return;
         status.text = Running ? "● Running" : "● Paused";
@@ -382,10 +506,9 @@ public class ParametersPanel : MonoBehaviour
             else
                 RestoreValidValue();
         });
-        field.RegisterCallback<FocusInEvent>(_ => Typing = true);
+        DoubleClickInput.Configure(field);
         field.RegisterCallback<FocusOutEvent>(_ =>
         {
-            Typing = false;
             RestoreValidValue();
         });
         Set(start);
@@ -431,6 +554,7 @@ public class ParametersPanel : MonoBehaviour
     }
 
     public bool LaunchMode {get; private set;}
+    public static bool LaunchModeActive { get; private set; }
 
 
 }

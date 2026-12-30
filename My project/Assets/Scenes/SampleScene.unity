@@ -152,8 +152,14 @@ MonoBehaviour:
   photons: {fileID: 797446125}
   bremsBoost: 1000000
   captureBoost: 100000
+  debugCapture: 1
+  debugCaptureChance: 0.25
   panel: {fileID: 900000004}
   boundDecayChance: 0.2
+  temporaryAttachmentChance: 1
+  metastableCaptureWindowEv: 0.5
+  metastableDisplayTimeScale: 0.000000001
+  annihilationRadius: 0.5
 --- !u!4 &200975495
 Transform:
   m_ObjectHideFlags: 0
@@ -199,6 +205,7 @@ MonoBehaviour:
   m_Name: 
   m_EditorClassIdentifier: Assembly-CSharp::ElectricFieldView
   linesPerCharge: 24
+  maxLinesPerParticle: 60
   maxSteps: 120
   maxRadius: 5
   seedRadius: 0.1
@@ -606,7 +613,9 @@ MonoBehaviour:
   chamber: {fileID: 1599834789}
   resolution: {x: 12, y: 12, z: 12}
   segments: 8
-  lengthRatio: 0.7
+  bendRatio: 0.3
+  fieldReference: 0.05
+  opacity: 0.32
 --- !u!23 &719265004
 MeshRenderer:
   m_ObjectHideFlags: 0
@@ -716,6 +725,7 @@ MonoBehaviour:
   outsideMargin: 10
   trailTime: 2
   width: 0.15
+  ionization: {fileID: 1409352724}
 --- !u!4 &797446126
 Transform:
   m_ObjectHideFlags: 0
@@ -1019,6 +1029,7 @@ MonoBehaviour:
   panel: {fileID: 900000004}
   chamber: {fileID: 1599834789}
   radiation: {fileID: 200975494}
+  radiationOn: 1
 --- !u!4 &1185569274
 Transform:
   m_ObjectHideFlags: 0
@@ -1080,6 +1091,51 @@ Transform:
   m_Children: []
   m_Father: {fileID: 0}
   m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
+--- !u!1 &1409352723
+GameObject:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  serializedVersion: 6
+  m_Component:
+  - component: {fileID: 1409352725}
+  - component: {fileID: 1409352724}
+  m_Layer: 0
+  m_Name: Photonization
+  m_TagString: Untagged
+  m_Icon: {fileID: 0}
+  m_NavMeshLayer: 0
+  m_StaticEditorFlags: 0
+  m_IsActive: 1
+--- !u!114 &1409352724
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1409352723}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d6a922bfb43612044b1269bb5d7e800d, type: 3}
+  m_Name: 
+  m_EditorClassIdentifier: Assembly-CSharp::Photoionization
+  particles: {fileID: 900000103}
+--- !u!4 &1409352725
+Transform:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 1409352723}
+  serializedVersion: 2
+  m_LocalRotation: {x: 0, y: 0, z: 0, w: 1}
+  m_LocalPosition: {x: -7319.141, y: 4432.678, z: 5309.0566}
+  m_LocalScale: {x: 1, y: 1, z: 1}
+  m_ConstrainProportionsScale: 0
+  m_Children: []
+  m_Father: {fileID: 0}
+  m_LocalEulerAnglesHint: {x: 0, y: 0, z: 0}
 --- !u!1 &1599834788
 GameObject:
   m_ObjectHideFlags: 0
@@ -1119,6 +1175,9 @@ MonoBehaviour:
   fadeStart: 0.5
   fadeEnd: 4
   farAlpha: 0.25
+  targetGridPixels: 60
+  gridOpacity: 0.28
+  maxGridDivisionsPerHalf: 24
 --- !u!4 &1599834790
 Transform:
   m_ObjectHideFlags: 0
@@ -1152,3 +1211,4 @@ SceneRoots:
   - {fileID: 797446126}
   - {fileID: 200975495}
   - {fileID: 1233487696}
+  - {fileID: 1409352725}

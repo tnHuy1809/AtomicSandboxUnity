@@ -43,6 +43,8 @@ public class CreativeBar : MonoBehaviour
     private string searchQuery = string.Empty;
     private readonly List<VisualElement> particleCards = new();
     private readonly List<VisualElement> atomCards = new();
+    private readonly List<VisualElement> ionCards = new();
+    private readonly List<VisualElement> anionCards = new();
 
     public float Height => bar != null && bar.ClassListContains("bar--closed")
         ? ClosedHeight
@@ -51,6 +53,7 @@ public class CreativeBar : MonoBehaviour
     private void OnEnable()
     {
         var root = GetComponent<UIDocument>().rootVisualElement;
+        DoubleClickInput.Install(root);
         root.Clear();
         root.styleSheets.Add(style);
         root.pickingMode = PickingMode.Ignore;
@@ -73,6 +76,7 @@ public class CreativeBar : MonoBehaviour
         var search = Add(header, "search");
         AddText(search, "⌕", "search-icon");
         searchField = new TextField { name = "bar-search" };
+        DoubleClickInput.Configure(searchField);
         searchField.AddToClassList("search-field");
         search.Add(searchField);
         searchField.RegisterValueChangedCallback(e =>
@@ -140,8 +144,10 @@ public class CreativeBar : MonoBehaviour
 
         LoadParticles();
         LoadAtoms();
+        LoadSpecies(false, ionCards);
+        LoadSpecies(true, anionCards);
 
-        foreach (var tab in new[] { "Particles", "Atom", "Molecule", "Saved" })
+        foreach (var tab in new[] { "Particles", "Atom", "Ion", "Anion", "Molecule", "Saved" })
         {
             var button = new Button { text = tab, name = tab };
             button.AddToClassList("tab");
@@ -207,13 +213,33 @@ public class CreativeBar : MonoBehaviour
         RefreshCards();
     }
 
+    private void LoadSpecies(bool anions, List<VisualElement> destination)
+    {
+        destination.Clear();
+        foreach (var species in IonSpeciesCatalog.All(anions))
+        {
+            var atom = AtomCatalog.Find(species.atomId);
+            if (atom == null) continue;
+            string image = string.IsNullOrWhiteSpace(atom.image)
+                ? $"avt/{atom.protons} · {atom.id}" : atom.image;
+            var card = CreateCard(new VisualElement { name = species.CardId + "-slot" },
+                species.Formula, image);
+            card.tooltip = species.context == "compound"
+                ? $"{species.Formula}: stable in suitable compounds; isolated state is not stable."
+                : $"{species.Formula} · {atom.id}";
+            destination.Add(card);
+        }
+    }
+
     private void RefreshCards()
     {
         cards.Clear();
         cards.scrollOffset = Vector2.zero;
 
         List<VisualElement> source = activeTab == "Particles" ? particleCards
-            : activeTab == "Atom" ? atomCards : null;
+            : activeTab == "Atom" ? atomCards
+            : activeTab == "Ion" ? ionCards
+            : activeTab == "Anion" ? anionCards : null;
         if (source == null)
         {
             count.text = "EMPTY";
@@ -233,7 +259,7 @@ public class CreativeBar : MonoBehaviour
             shown++;
         }
 
-        string category = activeTab == "Particles" ? "PARTICLES" : "ATOMS";
+        string category = activeTab == "Particles" ? "PARTICLES" : activeTab.ToUpperInvariant() + "S";
         count.text = shown == 0 ? "EMPTY" : $"{shown:00} {category}";
     }
 

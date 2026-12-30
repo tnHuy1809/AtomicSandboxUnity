@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using Automica.View;
 using UnityEngine;
 using UnityEngine.UIElements;
+using UnityEngine.InputSystem;
 using System.Linq;
 
 public class DragDrop : MonoBehaviour
@@ -19,7 +20,20 @@ public class DragDrop : MonoBehaviour
 
     readonly List<ParticleView> views = new();
     VisualElement activeSlot;
+    int activePointerId;
     ParticleView ghost;
+    float appliedChamberScale = 1f;
+    string placementId;
+    VisualElement placementSlot;
+    ParticleView preview;
+    GameObject guide;
+    Mesh guideMesh;
+    Material guideMaterial;
+    bool waitForPointerMove;
+    Vector2 lastPlacementPointer;
+    int placementClickFrame = -1;
+    public bool IsPlacementPreview { get; private set; }
+    public bool PlacementClickedThisFrame => Time.frameCount == placementClickFrame;
 
     void Start()   // chạy sau khi UI đã dựng trong OnEnable
     {
@@ -35,8 +49,17 @@ public class DragDrop : MonoBehaviour
 
         parameters.ResetClicked += Clear;
         parameters.GridPlanesChanged += ApplyGridPlanes;
-        if (chamber) parameters.ChamberScaleChanged += chamber.SetScale;
-        if (chamber) chamber.SetGridPlanes(true, true, true);
+        appliedChamberScale = parameters.ChamberScale;
+        if (chamber)
+        {
+            chamber.SetScale(appliedChamberScale);
+            parameters.ChamberScaleChanged += ApplyChamberScale;
+        }
+        if (chamber)
+        {
+            parameters.GetGridPlanes(out bool xy, out bool xz, out bool yz);
+            chamber.SetGridPlanes(xy, xz, yz);
+        }
         fieldView.Source = () => Particles.Select(p => (p.Position, p.Charge));
     }
 
@@ -57,10 +80,33 @@ public class DragDrop : MonoBehaviour
 
     void OnDestroy()
     {
+        ClearPlacement();
+        if (guide) Destroy(guide);
+        if (guideMesh) Destroy(guideMesh);
+        if (guideMaterial) Destroy(guideMaterial);
         if (!parameters) return;
         parameters.ResetClicked -= Clear;
         parameters.GridPlanesChanged -= ApplyGridPlanes;
-        if (chamber) parameters.ChamberScaleChanged -= chamber.SetScale;
+        if (chamber) parameters.ChamberScaleChanged -= ApplyChamberScale;
+    }
+
+    void ApplyChamberScale(float newScale)
+    {
+        if (!chamber) return;
+        newScale = Mathf.Clamp(newScale, 1f, 10f);
+        if (Mathf.Approximately(newScale, appliedChamberScale)) return;
+
+        float velocityRatio = appliedChamberScale / newScale;
+
+        // Reversible adiabatic scaling for an ideal gas: T ∝ L^-2 and speed ∝ L^-1.
+        // Particle positions and recorded trails stay in world space as the chamber moves around them.
+        foreach (Particle particle in Particles)
+        {
+            if (particle.Mass > 0f) particle.Velocity *= velocityRatio;
+        }
+
+        chamber.SetScale(newScale);
+        appliedChamberScale = newScale;
     }
 
     void ApplyGridPlanes(bool xy, bool xz, bool yz)
@@ -72,14 +118,23 @@ public class DragDrop : MonoBehaviour
     {
         Debug.Log($"Down {source.name}, launch={parameters.LaunchMode}, ghost={ghost}");
         if (e.button != 0 || ghost) return;
-        if (parameters.LaunchMode)
-        {
-            ToggleLaunch(source);
-            return;       // đang Launch thì không kéo thả
-        }
-
         string slotId = source.name.Substring(0, source.name.Length - "-slot".Length);
-        if (ParticleCatalog.Find(slotId)?.family == "boson") return; 
+        if (!parameters.LaunchMode)
+        {
+            if (placementSlot == source) ClearPlacement();
+            else
+            {
+                ClearPlacement();
+                placementSlot = source;
+                placementId = slotId;
+                source.AddToClassList("card--selected");
+            }
+        }
+        if (ParticleCatalog.Find(slotId)?.family == "boson")
+        {
+            if (parameters.LaunchMode) ToggleLaunch(source);
+            return;
+        }
 
 
         if (!prefab)
@@ -89,6 +144,7 @@ public class DragDrop : MonoBehaviour
         }
 
         activeSlot = source;
+        activePointerId = e.pointerId;
         activeSlot.RegisterCallback<PointerMoveEvent>(OnMove);
         activeSlot.RegisterCallback<PointerUpEvent>(OnUp);
         activeSlot.RegisterCallback<PointerCaptureOutEvent>(OnCaptureOut);
@@ -106,6 +162,10 @@ public class DragDrop : MonoBehaviour
         Debug.Log($"Up ghost={ghost}, pick={activeSlot?.panel.Pick(e.position)}");
         if (!ghost || activeSlot == null || e.button != 0) return;
 
+        var picked = activeSlot.panel.Pick(e.position);
+        if (parameters.LaunchMode && picked != null && (picked == activeSlot || activeSlot.Contains(picked)))
+            ToggleLaunch(activeSlot);
+
         if (activeSlot.panel.Pick(e.position) == null)   // không thả lên UI
         {
             string id = activeSlot.name.EndsWith("-slot", StringComparison.Ordinal)
@@ -122,12 +182,14 @@ public class DragDrop : MonoBehaviour
             var def = ParticleCatalog.Find(id);
             if (def != null)
             {
+                particle.Id = def.id;
                 particle.Mass = def.mass;
                 particle.Charge = def.charge;
                 particle.Diameter = def.displayDiameter;
                 particle.MeshImagePath = def.meshImage;
             }
 
+            IonSpeciesCatalog.InitializeDecay(id, particle);
             ghost.Bind(particle);
             if (id == "electron" || id == "proton" || id == "neutron")
             particle.SpinZ = Particle.RandomSpin();
@@ -137,12 +199,11 @@ public class DragDrop : MonoBehaviour
             ghost = null;
             UpdateComposition();
         }
-        var slot = activeSlot;
         Cancel();
-        slot.ReleasePointer(e.pointerId);
     }
 
     void OnCaptureOut(PointerCaptureOutEvent e) => Cancel();
+
 
     void Cancel()
     {
@@ -153,6 +214,7 @@ public class DragDrop : MonoBehaviour
         activeSlot.UnregisterCallback<PointerMoveEvent>(OnMove);
         activeSlot.UnregisterCallback<PointerUpEvent>(OnUp);
         activeSlot.UnregisterCallback<PointerCaptureOutEvent>(OnCaptureOut);
+        if (activeSlot.HasPointerCapture(activePointerId)) activeSlot.ReleasePointer(activePointerId);
         activeSlot = null;
     }
 
@@ -237,12 +299,13 @@ public class DragDrop : MonoBehaviour
 
         var particle = new Particle
         {
-            Id = id, DisplayName = def.label,
+            Id = def.id, DisplayName = def.label,
             Mass = def.mass, Charge = chargeOverride ?? def.charge, Diameter = def.displayDiameter,
             MeshImagePath = def.meshImage,
             Position = position, Velocity = velocity
         };
         var view = Instantiate(prefab, position, Quaternion.identity);
+        IonSpeciesCatalog.InitializeDecay(id, particle);
         view.Bind(particle);
         if (id == "electron" || id == "proton" || id == "neutron")
         particle.SpinZ = Particle.RandomSpin();
@@ -276,8 +339,126 @@ public class DragDrop : MonoBehaviour
 
     void Update()
     {
-        if (parameters && !parameters.LaunchMode && LaunchId != null)
+        if (!parameters) return;
+        if (Mouse.current != null && Mouse.current.rightButton.wasPressedThisFrame)
+        {
+            ClearPlacement();
             ClearLaunchSelection();
+            Cancel();
+        }
+        if (parameters.LaunchMode)
+        {
+            if (placementId != null) ClearPlacement();
+            return; // Launch Mode handles its own selection and firing.
+        }
+        if (LaunchId != null)
+            ClearLaunchSelection();
+        UpdatePlacement();
+    }
+
+    void ClearPlacement()
+    {
+        waitForPointerMove = false;
+        placementSlot?.RemoveFromClassList("card--selected");
+        placementSlot = null;
+        placementId = null;
+        HidePreview();
+    }
+
+    void HidePreview()
+    {
+        IsPlacementPreview = false;
+        if (preview) Destroy(preview.gameObject);
+        preview = null;
+        if (guide) guide.SetActive(false);
+    }
+
+    void UpdatePlacement()
+    {
+        if (!parameters || parameters.LaunchMode) { HidePreview(); return; }
+        var mouse = Mouse.current;
+        var cam = Camera.main;
+        if (placementId == null || activeSlot != null || mouse == null || !cam || !prefab)
+        { HidePreview(); return; }
+        Vector2 pointer = mouse.position.ReadValue();
+        if (waitForPointerMove)
+        {
+            if ((pointer - lastPlacementPointer).sqrMagnitude < 1f)
+            { HidePreview(); return; }
+            waitForPointerMove = false;
+        }
+        if (ParametersPanel.IsPointerOverUI(pointer) || CreativeBar.IsPointerOverUI(pointer) ||
+            !chamber.IsScreenPointInsideBox(pointer))
+        { HidePreview(); return; }
+
+        Vector3 anchor = chamber.transform.position;
+        float nearest = float.PositiveInfinity;
+        foreach (var view in views)
+        {
+            if (!view) continue;
+            float distance = (view.transform.position - cam.transform.position).sqrMagnitude;
+            if (distance < nearest) { nearest = distance; anchor = view.transform.position; }
+        }
+        // Place on the horizontal world XZ plane through the nearest object.
+        var plane = new Plane(Vector3.up, anchor);
+        Ray ray = cam.ScreenPointToRay(pointer);
+        if (!plane.Raycast(ray, out float t)) { HidePreview(); return; }
+        Vector3 point = ray.GetPoint(t);
+        var bounds = new Bounds(chamber.transform.position, chamber.Size);
+        if (!bounds.Contains(point)) { HidePreview(); return; }
+
+        if (!preview)
+        {
+            preview = Instantiate(prefab, point, Quaternion.identity);
+            foreach (var collider in preview.GetComponentsInChildren<Collider>()) collider.enabled = false;
+            var def = ParticleCatalog.Find(placementId);
+            if (def == null) { HidePreview(); return; }
+            preview.Bind(new Particle
+            {
+                Id = def.id, DisplayName = def.label,
+                Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
+                MeshImagePath = def.meshImage, Position = point
+            });
+        }
+        preview.Model.Position = point;
+        preview.transform.position = point;
+        IsPlacementPreview = true;
+        DrawGuide(anchor, point);
+        if (mouse.leftButton.wasPressedThisFrame)
+        {
+            placementClickFrame = Time.frameCount;
+            lastPlacementPointer = pointer;
+            waitForPointerMove = true;
+            var def = ParticleCatalog.Find(placementId);
+            Spawn(placementId, point, def?.family == "boson" ? cam.transform.forward : Vector3.zero);
+            HidePreview();
+        }
+    }
+
+    void DrawGuide(Vector3 a, Vector3 b)
+    {
+        if (!guide)
+        {
+            guide = new GameObject("Placement guide");
+            guideMesh = new Mesh { name = "Dashed placement guide" };
+            guide.AddComponent<MeshFilter>().sharedMesh = guideMesh;
+            guideMaterial = new Material(Shader.Find("Sprites/Default"));
+            guide.AddComponent<MeshRenderer>().sharedMaterial = guideMaterial;
+        }
+        guide.SetActive(true);
+        Camera cam = Camera.main;
+        float length = cam ? Vector2.Distance(cam.WorldToScreenPoint(a), cam.WorldToScreenPoint(b)) : 0f;
+        int count = Mathf.Clamp(Mathf.CeilToInt(length / 12f), 1, 512);
+        var points = new Vector3[count * 2];
+        for (int i = 0; i < count; i++)
+        {
+            points[2 * i] = Vector3.Lerp(a, b, i / (float)count);
+            points[2 * i + 1] = Vector3.Lerp(a, b, (i + 0.55f) / count);
+        }
+        guideMesh.Clear();
+        guideMesh.vertices = points;
+        guideMesh.SetIndices(System.Linq.Enumerable.Range(0, points.Length).ToArray(), MeshTopology.Lines, 0);
+        guideMesh.RecalculateBounds();
     }
     void LateUpdate()
     {

@@ -28,6 +28,7 @@ public class PhotonSystem : MonoBehaviour
         public LineRenderer wave, path;
         public Transform marker;
         public float energy;
+        public bool annihilationGamma;
     }
 
     readonly List<Photon> photons = new();
@@ -69,7 +70,7 @@ public class PhotonSystem : MonoBehaviour
         return new Color(r * k, g * k, b * k, 1f);
     }
 
-    public void Emit(Vector3 origin, Vector3 direction, float energyEv)
+    public void Emit(Vector3 origin, Vector3 direction, float energyEv, bool annihilationGamma = false)
     {
         if (energyEv <= 0f) return;
         direction.Normalize();
@@ -83,7 +84,8 @@ public class PhotonSystem : MonoBehaviour
 
         float lambda = HcEvAngstrom / energyEv;                  // Å
         float drawn = Mathf.Clamp(lambda * waveScale, 0.5f, 50f);
-        Color color = SpectrumColor(lambda * 0.1f);              // Å → nm
+        Color color = annihilationGamma ? new Color(1f, 0.85f, 0.4f, 1f)
+            : SpectrumColor(lambda * 0.1f);                    // màu minh họa gamma
 
         var marker = GameObject.CreatePrimitive(PrimitiveType.Sphere);
         marker.name = "PhotonMarker";
@@ -108,7 +110,8 @@ public class PhotonSystem : MonoBehaviour
             wave = CreateLine("PhotonWave", width),
             path = CreateLine("PhotonPath", width * 0.5f),
             marker = marker.transform,
-            energy = energyEv
+            energy = energyEv,
+            annihilationGamma = annihilationGamma
         });
         Debug.Log($"Created photon: energy={energyEv:0.###} eV, wavelength={lambda:0.###} Å, origin={origin}, direction={direction}.", this);
     }
@@ -129,7 +132,7 @@ public class PhotonSystem : MonoBehaviour
             p.travelled += SpeedOfLight * deltaFs;
             float after = Mathf.Min(p.travelled, p.end);
 
-            if (after > before && ionization &&
+            if (!p.annihilationGamma && after > before && ionization &&
                 ionization.TryAbsorb(p.origin, p.direction, before, after, p.energy))
             {
                 Remove(p);

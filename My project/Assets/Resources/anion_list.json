@@ -1,0 +1,91 @@
+{
+  "scope": "Monatomic species presets; compound context does not imply isolated stability.",
+  "species": [
+    {
+      "symbol": "H",
+      "z": 1,
+      "charge": -1,
+      "atomId": "Hydrogen",
+      "context": "atomic"
+    },
+    {
+      "symbol": "O",
+      "z": 8,
+      "charge": -1,
+      "atomId": "Oxygen",
+      "context": "chemical"
+    },
+    {
+      "symbol": "O",
+      "z": 8,
+      "charge": -2,
+      "atomId": "Oxygen",
+      "context": "compound",
+      "decayMeanFs": 2.0,
+      "decayEnergyEv": 0.5
+    },
+    {
+      "symbol": "F",
+      "z": 9,
+      "charge": -1,
+      "atomId": "Fluorine",
+      "context": "chemical"
+    },
+    {
+      "symbol": "S",
+      "z": 16,
+      "charge": -1,
+      "atomId": "Sulfur",
+      "context": "chemical"
+    },
+    {
+      "symbol": "S",
+      "z": 16,
+      "charge": -2,
+      "atomId": "Sulfur",
+      "context": "compound",
+      "decayMeanFs": 2.0,
+      "decayEnergyEv": 0.5
+    },
+    {
+      "symbol": "Cl",
+      "z": 17,
+      "charge": -1,
+      "atomId": "Chlorine",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Se",
+      "z": 34,
+      "charge": -2,
+      "atomId": "Selenium",
+      "context": "compound",
+      "decayMeanFs": 2.0,
+      "decayEnergyEv": 0.5
+    },
+    {
+      "symbol": "Br",
+      "z": 35,
+      "charge": -1,
+      "atomId": "Bromine",
+      "context": "chemical"
+    },
+    {
+      "symbol": "Te",
+      "z": 52,
+      "charge": -2,
+      "atomId": "Tellurium",
+      "context": "compound",
+      "decayMeanFs": 2.0,
+      "decayEnergyEv": 0.5
+    },
+    {
+      "symbol": "I",
+      "z": 53,
+      "charge": -1,
+      "atomId": "Iodine",
+      "context": "chemical"
+    }
+  ],
+  "decayModelNote": "Compound-context presets released into an isolated chamber use illustrative exponential decay. Times and emitted energies are simulation parameters, not measured lifetimes."
+}

@@ -8,9 +8,10 @@ public class ElectricFieldView : MonoBehaviour
     // Gán từ bên ngoài: trả về vị trí (unit) và điện tích (e) của mọi hạt.
     public Func<IEnumerable<(Vector3 pos, float charge)>> Source;
     
-    [SerializeField] int linesPerCharge = 48;
+    [SerializeField, Min(1)] int linesPerCharge = 6;
+    [SerializeField, Min(1)] int maxLinesPerParticle = 60;
     [SerializeField] int maxSteps = 120;
-    [SerializeField] float maxRadius = 5f;       // đường sức dài tới đâu quanh hạt gốc
+    [SerializeField, Min(0.1f)] float maxRadius = 5f; // bán kính vẽ cho mỗi đơn vị điện tích
     [SerializeField] float seedRadius = 0.1f;
     [SerializeField] float width = 0.015f;
 
@@ -39,13 +40,18 @@ public class ElectricFieldView : MonoBehaviour
 
         used = 0;
         foreach (var c in charges)
-            for (int i = 0; i < linesPerCharge; i++)
-                Trace(c.pos, Mathf.Sign(c.charge), SpherePoint(i, linesPerCharge));
+        {
+            float magnitude = Mathf.Abs(c.charge);
+            int count = Mathf.Clamp(Mathf.RoundToInt(linesPerCharge * magnitude), 1, maxLinesPerParticle);
+            float radius = maxRadius * magnitude;
+            for (int i = 0; i < count; i++)
+                Trace(c.pos, Mathf.Sign(c.charge), SpherePoint(i, count), radius);
+        }
 
         for (int i = used; i < pool.Count; i++) pool[i].enabled = false;
     }
 
-    void Trace(Vector3 origin, float sign, Vector3 dir)
+    void Trace(Vector3 origin, float sign, Vector3 dir, float radius)
     {
         points.Clear();
         Vector3 p = origin + dir * seedRadius;
@@ -77,7 +83,7 @@ public class ElectricFieldView : MonoBehaviour
             float length = Mathf.Clamp(nearest * 0.2f, 0.02f, 0.4f);
             p += field.normalized * (sign * length);
             points.Add(p);
-            if ((p - origin).sqrMagnitude > maxRadius * maxRadius) break;
+            if ((p - origin).sqrMagnitude > radius * radius) break;
         }
 
         Draw(sign);

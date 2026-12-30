@@ -11,7 +11,7 @@ namespace Automica.View
         const int Points = 8; // Gradient của Unity chỉ nhận tối đa 8 khóa
 
         [SerializeField] Vector3 baseSize = new Vector3(100f, 100f, 100f); // Å, mức 1x
-        [SerializeField, Range(1, 10)] int scale = 1;
+        [SerializeField, Range(1f, 10f)] float scale = 1f;
         [SerializeField] Material lineMaterial;   // shader Sprites/Default
         [SerializeField] Camera view;
 
@@ -28,10 +28,12 @@ namespace Automica.View
         [Header("Lưới trục")]
         [SerializeField, Min(8f)] float targetGridPixels = 60f;
         [SerializeField, Range(0.05f, 1f)] float gridOpacity = 0.28f;
+        [SerializeField, Range(0.01f, 1f)] float gridFadeStart = 0.05f;
+        [SerializeField, Min(0.02f)] float gridFadeEnd = 0.8f;
         [SerializeField, Range(8, 64)] int maxGridDivisionsPerHalf = 24;
-        bool showXYGrid = true;
+        bool showXYGrid = false;
         bool showXZGrid = true;
-        bool showYZGrid = true;
+        bool showYZGrid = false;
 
         readonly LineRenderer[] edges = new LineRenderer[12];
         readonly Keyframe[] widths = new Keyframe[Points];
@@ -43,6 +45,8 @@ namespace Automica.View
         bool missingViewWarningShown;
         Mesh gridMesh;
         Material gridMaterial;
+        Color[] gridColors;
+        Vector3[] gridVertices;
         float lastGridSpacing = -1f;
         Vector3 lastGridSize;
 
@@ -59,10 +63,9 @@ namespace Automica.View
             return bounds.IntersectRay(camera.ScreenPointToRay(screenPoint));
         }
 
-        public void SetScale(int value)
+        public void SetScale(float value)
         {
-            scale = value;
-            Debug.Log("Cạnh khối: " + UnitFormatter.Length(MaxSide));
+            scale = Mathf.Clamp(value, 1f, 10f);
         }
 
         public void SetGridPlanes(bool xy, bool xz, bool yz)
@@ -178,7 +181,7 @@ namespace Automica.View
 
             gridMaterial = new Material(shader)
             {
-                color = new Color(0.58f, 0.61f, 0.66f, gridOpacity)
+                color = Color.white
             };
             renderer.sharedMaterial = gridMaterial;
             renderer.shadowCastingMode = ShadowCastingMode.Off;
@@ -193,13 +196,31 @@ namespace Automica.View
                 view.transform.forward), view.nearClipPlane);
             float worldPerPixel = 2f * depth * Mathf.Tan(view.fieldOfView * 0.5f * Mathf.Deg2Rad)
                                 / Mathf.Max(1, view.pixelHeight);
-            float minSpacing = MaxSide / maxGridDivisionsPerHalf;
-            float spacing = NiceSpacing(Mathf.Max(minSpacing, worldPerPixel * targetGridPixels));
-            if (Mathf.Approximately(spacing, lastGridSpacing) && lastGridSize == Size) return;
+            float minSpacing = MaxSide * 2f / maxGridDivisionsPerHalf;
+            float spacing = NiceSpacing(Mathf.Max(minSpacing, worldPerPixel * targetGridPixels * 1.5f));
+            if (!Mathf.Approximately(spacing, lastGridSpacing) || lastGridSize != Size)
+            {
+                lastGridSpacing = spacing;
+                lastGridSize = Size;
+                BuildGrid(spacing);
+            }
+            UpdateGridColors();
+        }
 
-            lastGridSpacing = spacing;
-            lastGridSize = Size;
-            BuildGrid(spacing);
+        void UpdateGridColors()
+        {
+            if (gridVertices == null || gridColors == null) return;
+            float side = Mathf.Max(MaxSide, 0.001f);
+            for (int i = 0; i < gridVertices.Length; i++)
+            {
+                Vector3 world = transform.TransformPoint(gridVertices[i]);
+                float distance = Vector3.Distance(view.transform.position, world) / side;
+                float fade = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(gridFadeStart,
+                    Mathf.Max(gridFadeStart + 0.01f, gridFadeEnd), distance));
+                // Native line primitives stay one pixel wide. Alpha softens their appearance.
+                gridColors[i] = new Color(0.58f, 0.61f, 0.66f, gridOpacity * 0.6f * (1f - fade));
+            }
+            gridMesh.colors = gridColors;
         }
 
         static float NiceSpacing(float value)
@@ -243,16 +264,22 @@ namespace Automica.View
             gridMesh.Clear();
             gridMesh.SetVertices(vertices);
             gridMesh.SetIndices(indices, MeshTopology.Lines, 0);
+            gridVertices = vertices.ToArray();
+            gridColors = new Color[gridVertices.Length];
             gridMesh.RecalculateBounds();
         }
 
         static void AddGridLine(List<Vector3> vertices, List<int> indices, Vector3 a, Vector3 b)
         {
-            int start = vertices.Count;
-            vertices.Add(a);
-            vertices.Add(b);
-            indices.Add(start);
-            indices.Add(start + 1);
+            const int segments = 24;
+            for (int i = 0; i < segments; i++)
+            {
+                int start = vertices.Count;
+                vertices.Add(Vector3.Lerp(a, b, i / (float)segments));
+                vertices.Add(Vector3.Lerp(a, b, (i + 1f) / segments));
+                indices.Add(start);
+                indices.Add(start + 1);
+            }
         }
 
         void Draw(LineRenderer line, Vector3 a, Vector3 b)

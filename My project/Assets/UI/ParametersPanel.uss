@@ -168,6 +168,10 @@ Button:active {
     margin: 6px 0 2px 0;
 }
 
+.chamber-scale-slider {
+    margin-top: 5px;
+}
+
 .unity-base-slider__tracker {
     height: 4px;
     background-color: rgb(59, 67, 77);
@@ -291,4 +295,15 @@ Button:active {
 
 .side--closed > .tab {
     display: flex;
+}
+
+/* Keyboard and mouse help */
+.shortcut-help {
+    margin-top: 6px;
+}
+.shortcut-line {
+    white-space: normal;
+    font-size: 11px;
+    color: rgb(195, 202, 210);
+    margin-bottom: 5px;
 }

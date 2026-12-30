@@ -16,9 +16,36 @@ public class AtomSceneSwitch : MonoBehaviour
     /// Nguyên tử được chọn, AtomRealView đọc giá trị này.
     public static string AtomId { get; private set; }
     public static float AtomCharge { get; private set; }
+    public static bool AtomMetastable { get; private set; }
+
+    public struct AtomRealSettings
+    {
+        public float scale, yaw, pitch, samplesPerSecond, brightness;
+        public float nucleonRate, nucleonLifetime, fmPerSecond;
+        public int orbitalIndex;
+        public bool slice, paused;
+    }
+
+    static AtomRealSettings savedAtomRealSettings;
+    static bool hasSavedAtomRealSettings;
+
+    public static void SaveAtomRealSettings(AtomRealSettings settings)
+    {
+        savedAtomRealSettings = settings;
+        hasSavedAtomRealSettings = true;
+    }
+
+    public static bool TryConsumeAtomRealSettings(out AtomRealSettings settings)
+    {
+        settings = savedAtomRealSettings;
+        bool hasSettings = hasSavedAtomRealSettings;
+        hasSavedAtomRealSettings = false;
+        return hasSettings;
+    }
 
     // Lưu tạm các hạt khi rời sandbox
-    static readonly List<(string id, Vector3 position, Vector3 velocity, float charge, int n, int l, int m)> saved = new();
+    static readonly List<(string id, Vector3 position, Vector3 velocity, float charge, int n, int l, int m,
+        float temporaryRemaining, float temporaryEnergy, bool metastable)> saved = new();
 
     void Start()
     {
@@ -28,6 +55,9 @@ public class AtomSceneSwitch : MonoBehaviour
             particles.Spawn(s.id, s.position, s.velocity, s.charge);
             var p = particles.Particles[^1];
             p.N = s.n; p.L = s.l; p.M = s.m;
+            p.TemporaryAnionRemainingFs = s.temporaryRemaining;
+            p.TemporaryAnionEnergyEv = s.temporaryEnergy;
+            p.IsMetastableAnion = s.metastable;
         }
         saved.Clear();
     }
@@ -46,9 +76,14 @@ public class AtomSceneSwitch : MonoBehaviour
 
         AtomId = atomId;
         AtomCharge = view.Model.Charge;
+        AtomMetastable = view.Model.IsMetastableAnion;
+        var panel = FindFirstObjectByType<ParametersPanel>();
+        if (panel) panel.SaveForSceneSwitch();
+        else Debug.LogWarning("Could not save sandbox parameter settings.", this);
         saved.Clear();
         foreach (var p in particles.Particles)
-            saved.Add((p.Id, p.Position, p.Velocity, p.Charge, p.N, p.L, p.M));
+            saved.Add((p.Id, p.Position, p.Velocity, p.Charge, p.N, p.L, p.M,
+                p.TemporaryAnionRemainingFs, p.TemporaryAnionEnergyEv, p.IsMetastableAnion));
 
         var chamberCamera = FindFirstObjectByType<ChamberCamera>();
         if (chamberCamera) chamberCamera.SavePose();
