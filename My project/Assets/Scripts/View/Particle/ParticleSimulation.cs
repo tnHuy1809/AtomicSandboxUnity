@@ -53,6 +53,8 @@ public class ParticleSimulation : MonoBehaviour
                 Vector3 r = a.Position - b.Position;
                 float d2 = r.sqrMagnitude + Softening * Softening;
                 Vector3 f = K * a.Charge * b.Charge / (d2 * Mathf.Sqrt(d2)) * r;
+                float released = MolecularForces.Apply(a, b, radiationOn);
+                if (released > 0f) radiation.EmitBondPhoton((a.Position + b.Position) * 0.5f, released);
                 a.AddForce(f);
                 b.AddForce(-f);   // định luật III Newton
             }
@@ -88,5 +90,12 @@ public class ParticleSimulation : MonoBehaviour
         Vector3 c = chamber.transform.position;
         particles.Spawn("proton", c, Vector3.zero);
         particles.Spawn("electron", c + Vector3.right * 2f, Vector3.up * 11.17f);
+    }
+    [ContextMenu("Test H2")]
+    void SpawnH2Test()
+    {
+        Vector3 c = chamber.transform.position;
+        particles.Spawn("hydrogen", c - Vector3.right * 0.4f, Vector3.zero);
+        particles.Spawn("hydrogen", c + Vector3.right * 0.4f, Vector3.zero);
     }
 }

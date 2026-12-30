@@ -121,9 +121,8 @@ Trong Unity Hub, mở `E:\ExtendProject\AtomicSandboxUnity\My project` — thư 
 
 ## Snapshot toàn bộ C# scripts
 
-Các khối sau được đồng bộ trực tiếp từ tất cả **30 file .cs** đang có dưới Assets, gồm Scripts, UI và TutorialInfo.
+Các khối sau được đồng bộ trực tiếp từ tất cả **33 file .cs** đang có dưới Assets.
 Chỉnh sửa file nguồn rồi làm mới snapshot này.
-
 
 ### "Assets/Catalog/AtomCatalog.cs"
 
@@ -167,6 +166,19 @@ public static class AtomCatalog
 
     public static AtomDef Find(string id) => Array.Find(All(),
         a => string.Equals(a.id, id, StringComparison.OrdinalIgnoreCase));
+
+    public static Atom Create(ParticleDef definition)
+    {
+        if (definition == null) return null;
+        var atom = Find(string.IsNullOrEmpty(definition.atomId) ? definition.id : definition.atomId);
+        if (atom == null) return null;
+        return new Atom(atom)
+        {
+            Id = definition.id, DisplayName = atom.id, Mass = definition.mass,
+            Charge = definition.charge, Diameter = definition.displayDiameter,
+            MeshImagePath = definition.meshImage
+        };
+    }
 
     /// Chọn phân lớp còn chỗ và ưu tiên orbital trống trước khi ghép spin.
     public static OrbitalDef ExtraElectron(AtomDef atom,
@@ -626,6 +638,145 @@ namespace Automica.Core
 }
 ```
 
+### "Assets/Scripts/Model/Atom.cs"
+
+```csharp
+using UnityEngine;
+
+public class Atom : Particle
+{
+    public readonly AtomDef Def;
+    public Molecule Molecule;   // chuyển từ Particle sang đây
+    public Atom Partner;
+    public bool BondStable;
+
+    public Atom(AtomDef def) => Def = def;
+
+    // Gần đúng cho nguyên tố nhóm chính, chưa đúng cho kim loại chuyển tiếp
+    public int Valence => Def.protons == 2 ? 0
+        : Def.outerElectrons <= 4 ? Def.outerElectrons
+        : Mathf.Max(0, 8 - Def.outerElectrons);
+}
+```
+
+### "Assets/Scripts/Model/MolecularForces.cs"
+
+```csharp
+using UnityEngine;
+
+public static class MolecularForces
+{
+    const float EvPerUnit = 103.64f;
+    const float R0 = 0.741f, A = 1.944f, DeEv = 4.75f;
+    const float Cutoff = 4f, KeepEv = 0.3f;
+
+    static bool IsH(Particle p) => p is Atom atom && atom.Def.protons == 1 && Mathf.RoundToInt(p.Charge) == 0;
+
+    public static void Unbind(Particle p)
+    {
+        if (p is Atom atom) Molecule.Detach(atom);
+    }
+
+    public static float PotentialEv(float r)
+    {
+        float x = Mathf.Exp(-A * (r - R0));
+        return DeEv * ((1f - x) * (1f - x) - 1f);
+    }
+
+    /// Cộng lực Morse, trả về năng lượng photon (eV) nếu có.
+    public static float Apply(Particle a, Particle b, bool canRadiate)
+    {
+        if (a is not Atom x || b is not Atom y || !IsH(a) || !IsH(b)) return 0f;
+        bool bonded = x.Partner == y;
+        if (!bonded && (Molecule.BondCount(x) >= x.Valence || Molecule.BondCount(y) >= y.Valence)) return 0f;
+
+        Vector3 d = a.Position - b.Position;
+        float r = d.magnitude;
+        if (r > Cutoff) { if (bonded) Unbind(a); return 0f; }
+        if (r < 1e-4f) return 0f;
+        if (!bonded) new Molecule(x, y);
+
+        float exponential = Mathf.Exp(-A * (r - R0));
+        Vector3 f = -2f * A * (DeEv / EvPerUnit) * exponential * (1f - exponential) / r * d;
+        a.AddForce(f);
+        b.AddForce(-f);
+
+        Vector3 v = a.Velocity - b.Velocity;
+        if (!canRadiate || x.BondStable || r > R0 || Vector3.Dot(d, v) >= 0f) return 0f;
+
+        x.BondStable = y.BondStable = true;
+        float total = a.Mass + b.Mass;
+        float ke = 0.5f * a.Mass * b.Mass / total * v.sqrMagnitude * EvPerUnit;
+        if (ke <= KeepEv) return 0f;
+
+        Vector3 center = (a.Velocity * a.Mass + b.Velocity * b.Mass) / total;
+        v *= Mathf.Sqrt(KeepEv / ke);
+        a.Velocity = center + v * (b.Mass / total);
+        b.Velocity = center - v * (a.Mass / total);
+        return ke - KeepEv;
+    }
+}
+```
+
+### "Assets/Scripts/Model/Molecule.cs"
+
+```csharp
+using System.Collections.Generic;
+using System.Linq;
+
+// Current two-atom bond model. Extend the bond collection for polyatomic molecules.
+public class Molecule
+{
+    public readonly IReadOnlyList<Atom> Atoms;
+
+    public string Formula
+    {
+        get
+        {
+            var elements = Atoms.GroupBy(a => a.Def.symbol)
+                .ToDictionary(g => g.Key, g => g.Count());
+            bool hasCarbon = elements.ContainsKey("C");
+            return string.Concat(elements.Keys
+                .OrderBy(s => hasCarbon && s == "C" ? 0 : hasCarbon && s == "H" ? 1 : 2)
+                .ThenBy(s => s, System.StringComparer.Ordinal)
+                .Select(s => s + (elements[s] == 1 ? "" : Subscript(elements[s]))));
+        }
+    }
+
+    static string Subscript(int count)
+    {
+        const string digits = "₀₁₂₃₄₅₆₇₈₉";
+        return new string(count.ToString(System.Globalization.CultureInfo.InvariantCulture)
+            .Select(c => digits[c - '0']).ToArray());
+    }
+
+    public Molecule(Atom a, Atom b)
+    {
+        Atoms = new[] { a, b };
+        a.Molecule = b.Molecule = this;
+        a.Partner = b;
+        b.Partner = a;
+    }
+
+    public static int BondCount(Atom atom) => atom?.Partner != null ? 1 : 0;
+
+    public static void Detach(Atom atom)
+    {
+        if (atom == null) return;
+        Atom partner = atom.Partner;
+        if (partner != null)
+        {
+            partner.Partner = null;
+            partner.Molecule = null;
+            partner.BondStable = false;
+        }
+        atom.Partner = null;
+        atom.Molecule = null;
+        atom.BondStable = false;
+    }
+}
+```
+
 ### "Assets/Scripts/Model/Nucleus.cs"
 
 ```csharp
@@ -964,23 +1115,11 @@ public class AtomCloud : MonoBehaviour
         model = particle;
         atom = definition;
 
-        // Dùng đỉnh mật độ orbital ngoài cùng làm mốc để đổi đơn vị sang bán kính nguyên tử.
-        OrbitalDef outer = atom.orbitals[0];
-        foreach (var o in atom.orbitals)
-            if (o.n > outer.n || (o.n == outer.n && o.l > outer.l)) outer = o;
         if (atom.radius > 0f)
         {
-            scale = atom.radius / (float)new Orbital(outer.n, outer.l, outer.m, outer.zeff).PeakRadius();
             model.Diameter = 2f * atom.radius;
         }
         Build();
-        if (atom.radius > 0f && cloudRadius99 > 0f)
-        {
-            const float RingFactor = 1.5f;   // vòng = 1.5 × radius, giống nhau cho mọi nguyên tố
-            float k = atom.radius * RingFactor / cloudRadius99;
-            scale *= k;
-            cloudRadius99 *= k;
-        }
         CreateRing();
         if (atom.radius > 0f)
         {
@@ -1067,7 +1206,15 @@ public class AtomCloud : MonoBehaviour
             electrons[index] = (electrons[index].orbital, new Color(0.25f, 1f, 0.35f));
         }
 
+        // Recalculate on every charge change, including H+ receiving its first electron.
+        scale = 1f;
         cloudRadius99 = (float)ComputeCloudRadius(CloudProbability);
+        if (atom.radius > 0f && cloudRadius99 > 0f)
+        {
+            const float ringFactor = 1.5f;
+            scale = atom.radius * ringFactor / cloudRadius99;
+            cloudRadius99 *= scale;
+        }
 
         if (electrons.Count == 0)
         {
@@ -2564,14 +2711,14 @@ public class DragDrop : MonoBehaviour
                 ? activeSlot.name.Substring(0, activeSlot.name.Length - 5)
                 : "particle";
             var title = activeSlot.Q<Label>(className: "title");
-            var particle = new Particle
+            var def = ParticleCatalog.Find(id);
+            Particle particle = (Particle)AtomCatalog.Create(def) ?? new Particle
             {
                 Id = id,
                 DisplayName = title?.text ?? id,
                 Position = WorldPoint(e.position)
             };
 
-            var def = ParticleCatalog.Find(id);
             if (def != null)
             {
                 particle.Id = def.id;
@@ -2580,6 +2727,7 @@ public class DragDrop : MonoBehaviour
                 particle.Diameter = def.displayDiameter;
                 particle.MeshImagePath = def.meshImage;
             }
+            particle.Position = WorldPoint(e.position);
 
             IonSpeciesCatalog.InitializeDecay(id, particle);
             ghost.Bind(particle);
@@ -2652,6 +2800,7 @@ public class DragDrop : MonoBehaviour
     public void Remove(ParticleView view)
     {
         if (!view || !views.Remove(view)) return;
+        MolecularForces.Unbind(view.Model);
         Particles.Remove(view.Model);
         Destroy(view.gameObject);
         UpdateComposition();
@@ -2689,13 +2838,16 @@ public class DragDrop : MonoBehaviour
             return;
         }
 
-        var particle = new Particle
+        Particle particle = (Particle)AtomCatalog.Create(def) ?? new Particle
         {
             Id = def.id, DisplayName = def.label,
             Mass = def.mass, Charge = chargeOverride ?? def.charge, Diameter = def.displayDiameter,
             MeshImagePath = def.meshImage,
             Position = position, Velocity = velocity
         };
+        particle.Charge = chargeOverride ?? def.charge;
+        particle.Position = position;
+        particle.Velocity = velocity;
         var view = Instantiate(prefab, position, Quaternion.identity);
         IonSpeciesCatalog.InitializeDecay(id, particle);
         view.Bind(particle);
@@ -2805,7 +2957,7 @@ public class DragDrop : MonoBehaviour
             foreach (var collider in preview.GetComponentsInChildren<Collider>()) collider.enabled = false;
             var def = ParticleCatalog.Find(placementId);
             if (def == null) { HidePreview(); return; }
-            preview.Bind(new Particle
+            preview.Bind((Particle)AtomCatalog.Create(def) ?? new Particle
             {
                 Id = def.id, DisplayName = def.label,
                 Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
@@ -2869,7 +3021,7 @@ public class DragDrop : MonoBehaviour
     {
         var definition = ParticleCatalog.Find("hydrogen");
         float mass = definition != null ? definition.mass : p.Mass + e.Mass;
-        var h = new Particle
+        Particle h = (Particle)AtomCatalog.Create(definition) ?? new Particle
         {
             Id = definition?.id ?? "hydrogen",
             DisplayName = definition?.label ?? "Hydrogen",
@@ -2882,6 +3034,10 @@ public class DragDrop : MonoBehaviour
             Position = (p.Position * p.Mass + e.Position * e.Mass) / mass,
             Velocity = (p.Velocity * p.Mass + e.Velocity * e.Mass) / mass
         };
+        h.ElectronSpin = e.SpinZ;
+        h.ProtonSpin = p.SpinZ;
+        h.Position = (p.Position * p.Mass + e.Position * e.Mass) / mass;
+        h.Velocity = (p.Velocity * p.Mass + e.Velocity * e.Mass) / mass;
         Remove(views.Find(v => v.Model == p));
         Remove(views.Find(v => v.Model == e));
         var view = Instantiate(prefab, h.Position, Quaternion.identity);
@@ -3504,6 +3660,8 @@ public class ParticleSimulation : MonoBehaviour
                 Vector3 r = a.Position - b.Position;
                 float d2 = r.sqrMagnitude + Softening * Softening;
                 Vector3 f = K * a.Charge * b.Charge / (d2 * Mathf.Sqrt(d2)) * r;
+                float released = MolecularForces.Apply(a, b, radiationOn);
+                if (released > 0f) radiation.EmitBondPhoton((a.Position + b.Position) * 0.5f, released);
                 a.AddForce(f);
                 b.AddForce(-f);   // định luật III Newton
             }
@@ -3539,6 +3697,13 @@ public class ParticleSimulation : MonoBehaviour
         Vector3 c = chamber.transform.position;
         particles.Spawn("proton", c, Vector3.zero);
         particles.Spawn("electron", c + Vector3.right * 2f, Vector3.up * 11.17f);
+    }
+    [ContextMenu("Test H2")]
+    void SpawnH2Test()
+    {
+        Vector3 c = chamber.transform.position;
+        particles.Spawn("hydrogen", c - Vector3.right * 0.4f, Vector3.zero);
+        particles.Spawn("hydrogen", c + Vector3.right * 0.4f, Vector3.zero);
     }
 }
 ```
@@ -4094,6 +4259,7 @@ public class Radiation : MonoBehaviour
 
     public void Apply(float dt)
     {
+        if (ImpactIonize(dt)) return;
         if (CaptureByIon(dt)) return;
         foreach (var e in particles.Particles)
         {
@@ -4183,9 +4349,11 @@ public class Radiation : MonoBehaviour
         {
             kinetic += 0.5f * list[i].Mass * list[i].Velocity.sqrMagnitude * EvPerUnit;
             if (list[i].Id == "hydrogen") potential -= Ry;
-            for (int j = i + 1; j < list.Count; j++)
-                potential += EvPerUnit * K * list[i].Charge * list[j].Charge
-                    / Mathf.Sqrt((list[i].Position - list[j].Position).sqrMagnitude + Soft * Soft);
+            for (int j = i + 1; j < list.Count; j++){
+                potential += EvPerUnit * K * list[i].Charge * list[j].Charge / Mathf.Sqrt((list[i].Position - list[j].Position).sqrMagnitude + Soft * Soft);
+                if (list[i] is Atom bondedAtom && bondedAtom.Partner == list[j])
+                potential += MolecularForces.PotentialEv(Vector3.Distance(list[i].Position, list[j].Position));
+            }
         }
         panel.Chart.Push(kinetic, potential, (float)photonEv);
     }
@@ -4202,6 +4370,7 @@ public class Radiation : MonoBehaviour
             {
                 AtomDef atom = AtomCatalog.Find(ion.Id);
                 if (atom == null) continue;
+                if (ion is Atom bondedAtom && bondedAtom.Partner != null) continue;
 
                 int q = Mathf.RoundToInt(ion.Charge);
 
@@ -4328,6 +4497,92 @@ public class Radiation : MonoBehaviour
             Debug.Log($"Temporary anion decayed: {ion.Id}-, electron released.");
         }
     }
+
+    bool ImpactIonize(float dt)
+    {
+        const float Ke = EvPerUnit * K;
+        foreach (var view in particles.Views)
+        {
+            Particle e = view.Model;
+            if (e.Id != "electron") continue;
+
+            foreach (var target in particles.Views)
+            {
+                Particle ion = target.Model;
+                AtomDef atom = AtomCatalog.Find(ion.Id);
+                if (atom == null) continue;   // nếu đã thêm liên kết: bỏ qua cả ion.Partner != null
+
+                int q = Mathf.RoundToInt(ion.Charge);
+                float I = IonizationCatalog.IonizationEnergy(atom.protons, q);
+                if (float.IsInfinity(I)) continue;
+
+                Vector3 r = e.Position - ion.Position, v = e.Velocity - ion.Velocity;
+                float vr = Vector3.Dot(r, v);
+                if (vr < 0f || vr - v.sqrMagnitude * dt >= 0f) continue; // điểm gần nhất
+
+                float mu = ion.Mass * e.Mass / (ion.Mass + e.Mass);
+                float before = 0.5f * mu * v.sqrMagnitude * EvPerUnit
+                            - q * Ke / Mathf.Sqrt(r.sqrMagnitude + Soft * Soft);
+                if (before <= I) continue;
+
+                int n = Mathf.Max(1, atom.outerElectrons - Mathf.Max(0, q));
+                float sigma = 450f * n * Mathf.Log(before / I) / (before * I);
+                if (Mathf.PI * r.sqrMagnitude >= sigma) continue;
+
+                Vector3 dir = r.sqrMagnitude > 1e-6f ? r.normalized : Random.onUnitSphere;
+                float dist = Mathf.Max(ion.Diameter * 0.5f, 0.5f) + 0.5f;
+                float after = -2f * (q + 1) * Ke / Mathf.Sqrt(dist * dist + Soft * Soft)
+                            + Ke / Mathf.Sqrt(4f * dist * dist + Soft * Soft);
+                float kinetic = before - I - after;   // bảo toàn năng lượng
+                if (kinetic <= 0f) continue;
+
+                float share = Random.value;
+                Vector3 u1 = Random.onUnitSphere * Mathf.Sqrt(share);
+                Vector3 u2 = Random.onUnitSphere * Mathf.Sqrt(1f - share);
+                Vector3 recoil = -(u1 + u2) * (e.Mass / ion.Mass); // bảo toàn động lượng
+                float raw = 0.5f * EvPerUnit * (e.Mass * (u1.sqrMagnitude + u2.sqrMagnitude)
+                                                + ion.Mass * recoil.sqrMagnitude);
+                float s = Mathf.Sqrt(kinetic / raw);
+
+                Vector3 vc = (ion.Velocity * ion.Mass + e.Velocity * e.Mass) / (ion.Mass + e.Mass);
+                Vector3 center = ion.Position;
+                e.Position = center + dir * dist;
+                e.Velocity = vc + u1 * s;
+
+                if (atom.protons == 1 && q == 0)
+                {
+                    particles.Remove(target);
+                    particles.Spawn("proton", center, vc + recoil * s);
+                }
+                else
+                {
+                    ion.Velocity = vc + recoil * s;
+                    ion.Charge = q + 1;
+                    ion.CapturedElectrons = Mathf.Max(0, ion.CapturedElectrons - 1);
+                    ion.IsMetastableAnion = false;
+                    ion.TemporaryAnionRemainingFs = ion.TemporaryAnionEnergyEv = 0f;
+                }
+                particles.Spawn("electron", center - dir * dist, vc + u2 * s);
+                return true;   // danh sách đã đổi
+            }
+        }
+        return false;
+    }
+
+    [ContextMenu("Test ion hóa do va chạm")]
+    void TestImpact()
+    {
+        particles.Spawn("hydrogen", Vector3.zero, Vector3.zero);
+        particles.Spawn("electron", new Vector3(-5f, 0.2f, 0f), Vector3.right * 40f);
+    }
+
+    public void EmitBondPhoton(Vector3 position, float ev)
+    {
+        photons.Emit(position, Random.onUnitSphere, ev);
+        photonEv += ev;
+    }
+
+
 }
 ```
 
@@ -5125,20 +5380,13 @@ public class CreativeBar : MonoBehaviour
         atomCards.Clear();
         foreach (var atom in AtomCatalog.All())
         {
-            var particle = ParticleCatalog.Find(atom.id);
-            if (particle == null)
-            {
-                Debug.LogWarning($"Atom '{atom.id}' chưa có ParticleDef với atomId tương ứng.");
-                continue;
-            }
-
-            string avatarPath = string.IsNullOrWhiteSpace(particle.image)
+            string avatarPath = string.IsNullOrWhiteSpace(atom.image)
                 ? $"avt/{atom.protons} · {atom.id}"
-                : particle.image;
+                : atom.image;
 
             atomCards.Add(CreateCard(
-                new VisualElement { name = particle.id + "-slot" },
-                particle.label,
+                new VisualElement { name = atom.id + "-slot" },
+                atom.id,
                 avatarPath));
         }
     }

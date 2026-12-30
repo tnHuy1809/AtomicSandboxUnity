@@ -186,20 +186,13 @@ public class CreativeBar : MonoBehaviour
         atomCards.Clear();
         foreach (var atom in AtomCatalog.All())
         {
-            var particle = ParticleCatalog.Find(atom.id);
-            if (particle == null)
-            {
-                Debug.LogWarning($"Atom '{atom.id}' chưa có ParticleDef với atomId tương ứng.");
-                continue;
-            }
-
-            string avatarPath = string.IsNullOrWhiteSpace(particle.image)
+            string avatarPath = string.IsNullOrWhiteSpace(atom.image)
                 ? $"avt/{atom.protons} · {atom.id}"
-                : particle.image;
+                : atom.image;
 
             atomCards.Add(CreateCard(
-                new VisualElement { name = particle.id + "-slot" },
-                particle.label,
+                new VisualElement { name = atom.id + "-slot" },
+                atom.id,
                 avatarPath));
         }
     }

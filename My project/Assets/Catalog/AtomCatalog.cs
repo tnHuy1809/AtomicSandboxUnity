@@ -38,6 +38,19 @@ public static class AtomCatalog
     public static AtomDef Find(string id) => Array.Find(All(),
         a => string.Equals(a.id, id, StringComparison.OrdinalIgnoreCase));
 
+    public static Atom Create(ParticleDef definition)
+    {
+        if (definition == null) return null;
+        var atom = Find(string.IsNullOrEmpty(definition.atomId) ? definition.id : definition.atomId);
+        if (atom == null) return null;
+        return new Atom(atom)
+        {
+            Id = definition.id, DisplayName = atom.id, Mass = definition.mass,
+            Charge = definition.charge, Diameter = definition.displayDiameter,
+            MeshImagePath = definition.meshImage
+        };
+    }
+
     /// Chọn phân lớp còn chỗ và ưu tiên orbital trống trước khi ghép spin.
     public static OrbitalDef ExtraElectron(AtomDef atom,
         IReadOnlyList<(int n, int l, int m)> added = null)

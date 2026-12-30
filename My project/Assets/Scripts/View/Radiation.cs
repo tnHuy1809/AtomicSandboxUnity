@@ -84,6 +84,7 @@ public class Radiation : MonoBehaviour
 
     public void Apply(float dt)
     {
+        if (ImpactIonize(dt)) return;
         if (CaptureByIon(dt)) return;
         foreach (var e in particles.Particles)
         {
@@ -173,9 +174,11 @@ public class Radiation : MonoBehaviour
         {
             kinetic += 0.5f * list[i].Mass * list[i].Velocity.sqrMagnitude * EvPerUnit;
             if (list[i].Id == "hydrogen") potential -= Ry;
-            for (int j = i + 1; j < list.Count; j++)
-                potential += EvPerUnit * K * list[i].Charge * list[j].Charge
-                    / Mathf.Sqrt((list[i].Position - list[j].Position).sqrMagnitude + Soft * Soft);
+            for (int j = i + 1; j < list.Count; j++){
+                potential += EvPerUnit * K * list[i].Charge * list[j].Charge / Mathf.Sqrt((list[i].Position - list[j].Position).sqrMagnitude + Soft * Soft);
+                if (list[i] is Atom bondedAtom && bondedAtom.Partner == list[j])
+                potential += MolecularForces.PotentialEv(Vector3.Distance(list[i].Position, list[j].Position));
+            }
         }
         panel.Chart.Push(kinetic, potential, (float)photonEv);
     }
@@ -192,6 +195,7 @@ public class Radiation : MonoBehaviour
             {
                 AtomDef atom = AtomCatalog.Find(ion.Id);
                 if (atom == null) continue;
+                if (ion is Atom bondedAtom && bondedAtom.Partner != null) continue;
 
                 int q = Mathf.RoundToInt(ion.Charge);
 
@@ -318,4 +322,90 @@ public class Radiation : MonoBehaviour
             Debug.Log($"Temporary anion decayed: {ion.Id}-, electron released.");
         }
     }
+
+    bool ImpactIonize(float dt)
+    {
+        const float Ke = EvPerUnit * K;
+        foreach (var view in particles.Views)
+        {
+            Particle e = view.Model;
+            if (e.Id != "electron") continue;
+
+            foreach (var target in particles.Views)
+            {
+                Particle ion = target.Model;
+                AtomDef atom = AtomCatalog.Find(ion.Id);
+                if (atom == null) continue;   // nếu đã thêm liên kết: bỏ qua cả ion.Partner != null
+
+                int q = Mathf.RoundToInt(ion.Charge);
+                float I = IonizationCatalog.IonizationEnergy(atom.protons, q);
+                if (float.IsInfinity(I)) continue;
+
+                Vector3 r = e.Position - ion.Position, v = e.Velocity - ion.Velocity;
+                float vr = Vector3.Dot(r, v);
+                if (vr < 0f || vr - v.sqrMagnitude * dt >= 0f) continue; // điểm gần nhất
+
+                float mu = ion.Mass * e.Mass / (ion.Mass + e.Mass);
+                float before = 0.5f * mu * v.sqrMagnitude * EvPerUnit
+                            - q * Ke / Mathf.Sqrt(r.sqrMagnitude + Soft * Soft);
+                if (before <= I) continue;
+
+                int n = Mathf.Max(1, atom.outerElectrons - Mathf.Max(0, q));
+                float sigma = 450f * n * Mathf.Log(before / I) / (before * I);
+                if (Mathf.PI * r.sqrMagnitude >= sigma) continue;
+
+                Vector3 dir = r.sqrMagnitude > 1e-6f ? r.normalized : Random.onUnitSphere;
+                float dist = Mathf.Max(ion.Diameter * 0.5f, 0.5f) + 0.5f;
+                float after = -2f * (q + 1) * Ke / Mathf.Sqrt(dist * dist + Soft * Soft)
+                            + Ke / Mathf.Sqrt(4f * dist * dist + Soft * Soft);
+                float kinetic = before - I - after;   // bảo toàn năng lượng
+                if (kinetic <= 0f) continue;
+
+                float share = Random.value;
+                Vector3 u1 = Random.onUnitSphere * Mathf.Sqrt(share);
+                Vector3 u2 = Random.onUnitSphere * Mathf.Sqrt(1f - share);
+                Vector3 recoil = -(u1 + u2) * (e.Mass / ion.Mass); // bảo toàn động lượng
+                float raw = 0.5f * EvPerUnit * (e.Mass * (u1.sqrMagnitude + u2.sqrMagnitude)
+                                                + ion.Mass * recoil.sqrMagnitude);
+                float s = Mathf.Sqrt(kinetic / raw);
+
+                Vector3 vc = (ion.Velocity * ion.Mass + e.Velocity * e.Mass) / (ion.Mass + e.Mass);
+                Vector3 center = ion.Position;
+                e.Position = center + dir * dist;
+                e.Velocity = vc + u1 * s;
+
+                if (atom.protons == 1 && q == 0)
+                {
+                    particles.Remove(target);
+                    particles.Spawn("proton", center, vc + recoil * s);
+                }
+                else
+                {
+                    ion.Velocity = vc + recoil * s;
+                    ion.Charge = q + 1;
+                    ion.CapturedElectrons = Mathf.Max(0, ion.CapturedElectrons - 1);
+                    ion.IsMetastableAnion = false;
+                    ion.TemporaryAnionRemainingFs = ion.TemporaryAnionEnergyEv = 0f;
+                }
+                particles.Spawn("electron", center - dir * dist, vc + u2 * s);
+                return true;   // danh sách đã đổi
+            }
+        }
+        return false;
+    }
+
+    [ContextMenu("Test ion hóa do va chạm")]
+    void TestImpact()
+    {
+        particles.Spawn("hydrogen", Vector3.zero, Vector3.zero);
+        particles.Spawn("electron", new Vector3(-5f, 0.2f, 0f), Vector3.right * 40f);
+    }
+
+    public void EmitBondPhoton(Vector3 position, float ev)
+    {
+        photons.Emit(position, Random.onUnitSphere, ev);
+        photonEv += ev;
+    }
+
+
 }

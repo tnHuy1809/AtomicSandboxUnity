@@ -172,14 +172,14 @@ public class DragDrop : MonoBehaviour
                 ? activeSlot.name.Substring(0, activeSlot.name.Length - 5)
                 : "particle";
             var title = activeSlot.Q<Label>(className: "title");
-            var particle = new Particle
+            var def = ParticleCatalog.Find(id);
+            Particle particle = (Particle)AtomCatalog.Create(def) ?? new Particle
             {
                 Id = id,
                 DisplayName = title?.text ?? id,
                 Position = WorldPoint(e.position)
             };
 
-            var def = ParticleCatalog.Find(id);
             if (def != null)
             {
                 particle.Id = def.id;
@@ -188,6 +188,7 @@ public class DragDrop : MonoBehaviour
                 particle.Diameter = def.displayDiameter;
                 particle.MeshImagePath = def.meshImage;
             }
+            particle.Position = WorldPoint(e.position);
 
             IonSpeciesCatalog.InitializeDecay(id, particle);
             ghost.Bind(particle);
@@ -260,6 +261,7 @@ public class DragDrop : MonoBehaviour
     public void Remove(ParticleView view)
     {
         if (!view || !views.Remove(view)) return;
+        MolecularForces.Unbind(view.Model);
         Particles.Remove(view.Model);
         Destroy(view.gameObject);
         UpdateComposition();
@@ -297,13 +299,16 @@ public class DragDrop : MonoBehaviour
             return;
         }
 
-        var particle = new Particle
+        Particle particle = (Particle)AtomCatalog.Create(def) ?? new Particle
         {
             Id = def.id, DisplayName = def.label,
             Mass = def.mass, Charge = chargeOverride ?? def.charge, Diameter = def.displayDiameter,
             MeshImagePath = def.meshImage,
             Position = position, Velocity = velocity
         };
+        particle.Charge = chargeOverride ?? def.charge;
+        particle.Position = position;
+        particle.Velocity = velocity;
         var view = Instantiate(prefab, position, Quaternion.identity);
         IonSpeciesCatalog.InitializeDecay(id, particle);
         view.Bind(particle);
@@ -413,7 +418,7 @@ public class DragDrop : MonoBehaviour
             foreach (var collider in preview.GetComponentsInChildren<Collider>()) collider.enabled = false;
             var def = ParticleCatalog.Find(placementId);
             if (def == null) { HidePreview(); return; }
-            preview.Bind(new Particle
+            preview.Bind((Particle)AtomCatalog.Create(def) ?? new Particle
             {
                 Id = def.id, DisplayName = def.label,
                 Mass = def.mass, Charge = def.charge, Diameter = def.displayDiameter,
@@ -477,7 +482,7 @@ public class DragDrop : MonoBehaviour
     {
         var definition = ParticleCatalog.Find("hydrogen");
         float mass = definition != null ? definition.mass : p.Mass + e.Mass;
-        var h = new Particle
+        Particle h = (Particle)AtomCatalog.Create(definition) ?? new Particle
         {
             Id = definition?.id ?? "hydrogen",
             DisplayName = definition?.label ?? "Hydrogen",
@@ -490,6 +495,10 @@ public class DragDrop : MonoBehaviour
             Position = (p.Position * p.Mass + e.Position * e.Mass) / mass,
             Velocity = (p.Velocity * p.Mass + e.Velocity * e.Mass) / mass
         };
+        h.ElectronSpin = e.SpinZ;
+        h.ProtonSpin = p.SpinZ;
+        h.Position = (p.Position * p.Mass + e.Position * e.Mass) / mass;
+        h.Velocity = (p.Velocity * p.Mass + e.Velocity * e.Mass) / mass;
         Remove(views.Find(v => v.Model == p));
         Remove(views.Find(v => v.Model == e));
         var view = Instantiate(prefab, h.Position, Quaternion.identity);

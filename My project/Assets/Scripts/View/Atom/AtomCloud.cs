@@ -41,23 +41,11 @@ public class AtomCloud : MonoBehaviour
         model = particle;
         atom = definition;
 
-        // Dùng đỉnh mật độ orbital ngoài cùng làm mốc để đổi đơn vị sang bán kính nguyên tử.
-        OrbitalDef outer = atom.orbitals[0];
-        foreach (var o in atom.orbitals)
-            if (o.n > outer.n || (o.n == outer.n && o.l > outer.l)) outer = o;
         if (atom.radius > 0f)
         {
-            scale = atom.radius / (float)new Orbital(outer.n, outer.l, outer.m, outer.zeff).PeakRadius();
             model.Diameter = 2f * atom.radius;
         }
         Build();
-        if (atom.radius > 0f && cloudRadius99 > 0f)
-        {
-            const float RingFactor = 1.5f;   // vòng = 1.5 × radius, giống nhau cho mọi nguyên tố
-            float k = atom.radius * RingFactor / cloudRadius99;
-            scale *= k;
-            cloudRadius99 *= k;
-        }
         CreateRing();
         if (atom.radius > 0f)
         {
@@ -144,7 +132,15 @@ public class AtomCloud : MonoBehaviour
             electrons[index] = (electrons[index].orbital, new Color(0.25f, 1f, 0.35f));
         }
 
+        // Recalculate on every charge change, including H+ receiving its first electron.
+        scale = 1f;
         cloudRadius99 = (float)ComputeCloudRadius(CloudProbability);
+        if (atom.radius > 0f && cloudRadius99 > 0f)
+        {
+            const float ringFactor = 1.5f;
+            scale = atom.radius * ringFactor / cloudRadius99;
+            cloudRadius99 *= scale;
+        }
 
         if (electrons.Count == 0)
         {
