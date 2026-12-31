@@ -11,7 +11,7 @@ namespace Automica.View
         const int Points = 8; // Gradient của Unity chỉ nhận tối đa 8 khóa
 
         [SerializeField] Vector3 baseSize = new Vector3(100f, 100f, 100f); // Å, mức 1x
-        [SerializeField, Range(1f, 10f)] float scale = 1f;
+        [SerializeField, Range(0.1f, 10f)] float scale = 1f;
         [SerializeField] Material lineMaterial;   // shader Sprites/Default
         [SerializeField] Camera view;
 
@@ -65,7 +65,7 @@ namespace Automica.View
 
         public void SetScale(float value)
         {
-            scale = Mathf.Clamp(value, 1f, 10f);
+            scale = Mathf.Clamp(value, 0.1f, 10f);
         }
 
         public void SetGridPlanes(bool xy, bool xz, bool yz)
@@ -139,6 +139,9 @@ namespace Automica.View
         void LateUpdate()
         {
             if (!EnsureRuntimeReferences()) return;
+
+            foreach (var edge in edges)
+                if (edge) edge.enabled = ParametersPanel.ShowChamberEdges;
 
             Vector3 h = Size * 0.5f;
             int e = 0;

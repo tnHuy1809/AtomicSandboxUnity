@@ -21,18 +21,22 @@ public class ElectricFieldView : MonoBehaviour
     Material material;
     bool visible;
     int used;
+    float nextTrace;
 
     void Awake() => material = new Material(Shader.Find("Sprites/Default"));
 
     public void SetVisible(bool on)
     {
         visible = on;
+        nextTrace = 0f;
         if (!on) foreach (var line in pool) line.enabled = false;
     }
 
     void LateUpdate()
     {
         if (!visible || Source == null) return;
+        if (Time.unscaledTime < nextTrace) return;
+        nextTrace = Time.unscaledTime + 0.1f;
 
         charges.Clear();
         foreach (var c in Source())

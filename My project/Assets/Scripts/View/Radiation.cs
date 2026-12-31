@@ -13,7 +13,8 @@ public class Radiation : MonoBehaviour
     [SerializeField] float captureBoost = 1e5f; // 1 = thật
     [SerializeField, Min(0.1f)] float transferRadius = 5f;
     [SerializeField, Range(0f, 1f)] float transferChance = 1f;
-    [SerializeField] bool debugCapture = true;
+    [SerializeField] bool harpoonEnabled = true;
+    [SerializeField] bool debugCapture = false;
     [SerializeField, Range(0f, 1f)] float debugCaptureChance = 0.25f;
     [SerializeField] ParametersPanel panel;
     [SerializeField, Range(0f, 1f)] float boundDecayChance = 0.2f; // mỗi vòng quay
@@ -21,6 +22,7 @@ public class Radiation : MonoBehaviour
     [SerializeField, Min(0.01f)] float metastableCaptureWindowEv = 0.5f;
     [SerializeField, Min(0.000000000001f)] float metastableDisplayTimeScale = 1e-9f;
     [SerializeField, Min(0.001f)] float annihilationRadius = 0.5f; // Å, bán kính minh họa
+    [SerializeField, Range(0f, 1f)] float atomImpactChance = 0.1f;
     double photonEv;
     float timer;
 
@@ -86,8 +88,10 @@ public class Radiation : MonoBehaviour
 
     public void Apply(float dt)
     {
+        if (harpoonEnabled && Harpoon()) return;
         if (TransferElectron(dt)) return;
         if (ImpactIonize(dt)) return;
+        if (AtomImpactIonize(dt)) return;
         if (CaptureByIon(dt)) return;
         foreach (var e in particles.Particles)
         {
@@ -164,18 +168,65 @@ public class Radiation : MonoBehaviour
         }
     }
 
+    // Chuyển electron minh họa từ kim loại kiềm/kiềm thổ sang halogen.
+    bool Harpoon()
+    {
+        foreach (var p in particles.Particles)
+        {
+            if (p is not Atom metal || metal.Charge != 0f || metal.Molecule != null ||
+                metal.Def.protons <= 2 || metal.Def.outerElectrons > 2) continue;
+            foreach (var q in particles.Particles)
+            {
+                if (q is not Atom halogen || halogen.Charge != 0f ||
+                    halogen.Def.outerElectrons != 7 || halogen == metal) continue;
+                float ie = IonizationCatalog.IonizationEnergy(metal.Def.protons, 0);
+                float ea = IonizationCatalog.IonizationEnergy(halogen.Def.protons, -1);
+                if (!(ie > 0f) || !(ea > 0f) || float.IsInfinity(ie) || float.IsInfinity(ea)) continue;
+                Vector3 r = metal.Position - halogen.Position;
+                float distance = Mathf.Sqrt(r.sqrMagnitude + Soft * Soft);
+                float gap = ie - ea;
+                if (gap > 0f && distance > EvPerUnit * K / gap) continue;
+
+                // Nếu halogen đang liên kết, tính chi phí phá các liên kết đó.
+                float bondCost = 0f;
+                foreach (var neighbor in halogen.Neighbors)
+                    bondCost -= Mathf.Min(0f, MolecularForces.EnergyEv(halogen, neighbor));
+                float released = EvPerUnit * K / distance - gap - bondCost;
+                float mu = metal.Mass * halogen.Mass / (metal.Mass + halogen.Mass);
+                if (mu <= 0f) continue;
+                Vector3 v = metal.Velocity - halogen.Velocity;
+                float kinetic = 0.5f * mu * v.sqrMagnitude * EvPerUnit;
+                if (kinetic + released < 0f) continue;
+                Vector3 axis = v.sqrMagnitude > 1e-10f ? v.normalized : r.normalized;
+                if (axis.sqrMagnitude < 0.5f) axis = Vector3.right;
+                Vector3 center = (metal.Velocity * metal.Mass + halogen.Velocity * halogen.Mass)
+                                 / (metal.Mass + halogen.Mass);
+                Vector3 relative = axis * Mathf.Sqrt(2f * (kinetic + released) / (mu * EvPerUnit));
+                Molecule.Detach(halogen);
+                metal.Velocity = center + relative * (halogen.Mass / (metal.Mass + halogen.Mass));
+                halogen.Velocity = center - relative * (metal.Mass / (metal.Mass + halogen.Mass));
+                metal.Charge = 1f;
+                halogen.Charge = -1f;
+                halogen.CapturedElectrons++;
+                Debug.Log($"Harpoon: {metal.Def.symbol} -> {halogen.Def.symbol}, energy change {released:F2} eV.", this);
+                return true;
+            }
+        }
+        return false;
+    }
+
     // Illustrative mutual neutralization at closest approach. One electron changes owner.
     bool TransferElectron(float dt)
     {
         foreach (var donor in particles.Particles)
         {
-            if (donor is not Atom negative || donor.Charge != -1f || donor.IsMetastableAnion) continue;
+            if (donor is not Atom negative || donor.Charge != -1f || donor.IsMetastableAnion || negative.Molecule != null) continue;
             float affinity = IonizationCatalog.IonizationEnergy(negative.Def.protons, -1);
             if (float.IsInfinity(affinity)) continue;
 
             foreach (var acceptor in particles.Particles)
             {
-                if (acceptor is not Atom positive || acceptor.Charge < 1f) continue;
+                if (acceptor is not Atom positive || acceptor.Charge < 1f || positive.Molecule != null) continue;
                 int q = Mathf.RoundToInt(acceptor.Charge);
                 float binding = IonizationCatalog.IonizationEnergy(positive.Def.protons, q - 1);
                 if (float.IsInfinity(binding)) continue;
@@ -214,12 +265,16 @@ public class Radiation : MonoBehaviour
         float kinetic = 0f, potential = 0f;
         for (int i = 0; i < list.Count; i++)
         {
+            if (list[i] is Atom c) potential += BondAngles.EnergyEv(c);
             kinetic += 0.5f * list[i].Mass * list[i].Velocity.sqrMagnitude * EvPerUnit;
             if (list[i].Id == "hydrogen") potential -= Ry;
             for (int j = i + 1; j < list.Count; j++){
-                potential += EvPerUnit * K * list[i].Charge * list[j].Charge / Mathf.Sqrt((list[i].Position - list[j].Position).sqrMagnitude + Soft * Soft);
-                if (list[i] is Atom bondedAtom && list[j] is Atom other && bondedAtom.Neighbors.Contains(other))
-                    potential += MolecularForces.PairPotentialEv(bondedAtom, other, Vector3.Distance(bondedAtom.Position, other.Position));
+                Atom x = list[i] as Atom, y = list[j] as Atom;
+                if (x == null || y == null || x.Molecule == null || x.Molecule != y.Molecule)
+                    potential += EvPerUnit * K * list[i].Charge * list[j].Charge
+                        / Mathf.Sqrt((list[i].Position - list[j].Position).sqrMagnitude + Soft * Soft);
+                if (x != null && y != null)
+                    potential += MolecularForces.EnergyEv(x, y) + MolecularForces.IonicCoreEnergyEv(x, y);
             }
         }
         panel.Chart.Push(kinetic, potential, (float)photonEv);
@@ -365,6 +420,109 @@ public class Radiation : MonoBehaviour
         }
     }
 
+    // Xét một lần khi đi qua điểm gần nhất trong bước thời gian.
+    static bool ClosestApproach(Vector3 r, Vector3 v, float dt, out Vector3 closest)
+    {
+        closest = r;
+        float vv = v.sqrMagnitude;
+        if (vv <= 1e-12f || dt <= 0f) return false;
+        float elapsed = Vector3.Dot(r, v) / vv;
+        if (elapsed < 0f || elapsed >= dt) return false;
+        closest = r - v * elapsed;
+        return true;
+    }
+
+    static float Coulomb(float q1, float q2, Vector3 separation) =>
+        EvPerUnit * K * q1 * q2 / Mathf.Sqrt(separation.sqrMagnitude + Soft * Soft);
+
+    // Va chạm nguyên tử tự do. Xác suất minh họa theo ngưỡng và tham số va chạm.
+    bool AtomImpactIonize(float dt)
+    {
+        var views = particles.Views;
+        for (int i = 0; i < views.Count; i++)
+        {
+            if (views[i].Model is not Atom a || a.Molecule != null) continue;
+            for (int j = i + 1; j < views.Count; j++)
+            {
+                if (views[j].Model is not Atom b || b.Molecule != null) continue;
+                Vector3 r = a.Position - b.Position, v = a.Velocity - b.Velocity;
+                if (!ClosestApproach(r, v, dt, out Vector3 closest)) continue;
+                float radius = Mathf.Max(0.1f, (a.Diameter + b.Diameter) * 0.5f);
+                if (closest.sqrMagnitude >= radius * radius) continue;
+
+                // Chọn ngẫu nhiên nguyên tử bị ion hóa nếu cả hai đều có thể mất electron.
+                bool flip = Random.value < 0.5f;
+                for (int attempt = 0; attempt < 2; attempt++)
+                {
+                    int targetIndex = (flip ^ (attempt == 1)) ? i : j;
+                    int otherIndex = targetIndex == i ? j : i;
+                    var target = (Atom)views[targetIndex].Model;
+                    var other = (Atom)views[otherIndex].Model;
+                    int q = Mathf.RoundToInt(target.Charge);
+                    float threshold = IonizationCatalog.IonizationEnergy(target.Def.protons, q);
+                    if (!(threshold > 0f) || float.IsInfinity(threshold)) continue;
+                    float mass = target.Mass + other.Mass;
+                    if (mass <= 0f || other.Mass <= 0f || target.Mass <= 0f) continue;
+                    Vector3 rel = target.Velocity - other.Velocity;
+                    float mu = target.Mass * other.Mass / mass;
+                    float energy = 0.5f * mu * rel.sqrMagnitude * EvPerUnit;
+                    if (energy <= threshold) continue;
+                    float geometry = 1f - closest.sqrMagnitude / (radius * radius);
+                    float chance = atomImpactChance * geometry * (1f - threshold / energy);
+                    if (Random.value >= chance) return false;
+
+                    Vector3 direction = (target.Position - other.Position).normalized;
+                    if (direction.sqrMagnitude < 0.5f) direction = Random.onUnitSphere;
+                    float distance = Mathf.Max(target.Diameter * 0.5f, 0.5f) + 0.5f;
+                    Vector3 electronPosition = target.Position + direction * distance;
+                    float initialU = Coulomb(target.Charge, other.Charge, target.Position - other.Position);
+                    float finalU = Coulomb(q + 1, other.Charge, target.Position - other.Position)
+                        + Coulomb(q + 1, -1f, target.Position - electronPosition)
+                        + Coulomb(other.Charge, -1f, other.Position - electronPosition);
+                    float available = energy - threshold + initialU - finalU;
+                    if (available <= 0f) continue;
+
+                    // Chia động năng bằng tọa độ Jacobi để giữ tổng động lượng.
+                    float me = Particle.DefaultMass;
+                    float targetMass = target.Mass - me;
+                    if (targetMass <= 0f) continue;
+                    float heavyMass = targetMass + other.Mass;
+                    float totalMass = heavyMass + me;
+                    float muElectron = heavyMass * me / totalMass;
+                    float muHeavy = targetMass * other.Mass / heavyMass;
+                    float fraction = Random.Range(0.1f, 0.7f);
+                    Vector3 w = (rel.normalized + Random.onUnitSphere * 0.35f).normalized
+                        * Mathf.Sqrt(2f * available * (1f - fraction) / (EvPerUnit * muHeavy));
+                    Vector3 u = direction * Mathf.Sqrt(2f * available * fraction / (EvPerUnit * muElectron));
+                    Vector3 vc = (target.Velocity * target.Mass + other.Velocity * other.Mass) / mass;
+                    Vector3 heavyVelocity = vc - u * (me / totalMass);
+                    Vector3 targetVelocity = heavyVelocity + w * (other.Mass / heavyMass);
+                    other.Velocity = heavyVelocity - w * (targetMass / heavyMass);
+                    string targetId = target.Id;
+                    if (target.Def.protons == 1 && q == 0)
+                    {
+                        Vector3 position = target.Position;
+                        particles.Remove(views[targetIndex]);
+                        particles.Spawn("proton", position, targetVelocity);
+                    }
+                    else
+                    {
+                    target.Mass = targetMass;
+                    target.Velocity = targetVelocity;
+                    target.Charge = q + 1;
+                    target.CapturedElectrons = Mathf.Max(0, target.CapturedElectrons - 1);
+                    target.IsMetastableAnion = false;
+                    target.TemporaryAnionRemainingFs = target.TemporaryAnionEnergyEv = 0f;
+                    }
+                    particles.Spawn("electron", electronPosition, vc + u * (heavyMass / totalMass));
+                    Debug.Log($"Atom impact ionization: {targetId} q={q}->{q + 1}, E={energy:F2} eV, I={threshold:F2} eV.", this);
+                    return true;
+                }
+            }
+        }
+        return false;
+    }
+
     bool ImpactIonize(float dt)
     {
         const float Ke = EvPerUnit * K;
@@ -376,16 +534,16 @@ public class Radiation : MonoBehaviour
             foreach (var target in particles.Views)
             {
                 Particle ion = target.Model;
+                if (ion is Atom linked && linked.Molecule != null) continue;
                 AtomDef atom = AtomCatalog.Find(ion.Id);
                 if (atom == null) continue;   // nếu đã thêm liên kết: bỏ qua cả ion.Partner != null
 
                 int q = Mathf.RoundToInt(ion.Charge);
                 float I = IonizationCatalog.IonizationEnergy(atom.protons, q);
-                if (float.IsInfinity(I)) continue;
+                if (!(I > 0f) || float.IsInfinity(I)) continue;
 
                 Vector3 r = e.Position - ion.Position, v = e.Velocity - ion.Velocity;
-                float vr = Vector3.Dot(r, v);
-                if (vr < 0f || vr - v.sqrMagnitude * dt >= 0f) continue; // điểm gần nhất
+                if (!ClosestApproach(r, v, dt, out Vector3 closest)) continue;
 
                 float mu = ion.Mass * e.Mass / (ion.Mass + e.Mass);
                 float before = 0.5f * mu * v.sqrMagnitude * EvPerUnit
@@ -394,7 +552,7 @@ public class Radiation : MonoBehaviour
 
                 int n = Mathf.Max(1, atom.outerElectrons - Mathf.Max(0, q));
                 float sigma = 450f * n * Mathf.Log(before / I) / (before * I);
-                if (Mathf.PI * r.sqrMagnitude >= sigma) continue;
+                if (Mathf.PI * closest.sqrMagnitude >= sigma) continue;
 
                 Vector3 dir = r.sqrMagnitude > 1e-6f ? r.normalized : Random.onUnitSphere;
                 float dist = Mathf.Max(ion.Diameter * 0.5f, 0.5f) + 0.5f;
@@ -403,12 +561,14 @@ public class Radiation : MonoBehaviour
                 float kinetic = before - I - after;   // bảo toàn năng lượng
                 if (kinetic <= 0f) continue;
 
+                float ionMass = ion.Mass - e.Mass;
+                if (ionMass <= 0f) continue;
                 float share = Random.value;
                 Vector3 u1 = Random.onUnitSphere * Mathf.Sqrt(share);
                 Vector3 u2 = Random.onUnitSphere * Mathf.Sqrt(1f - share);
-                Vector3 recoil = -(u1 + u2) * (e.Mass / ion.Mass); // bảo toàn động lượng
+                Vector3 recoil = -(u1 + u2) * (e.Mass / ionMass); // bảo toàn động lượng
                 float raw = 0.5f * EvPerUnit * (e.Mass * (u1.sqrMagnitude + u2.sqrMagnitude)
-                                                + ion.Mass * recoil.sqrMagnitude);
+                                                + ionMass * recoil.sqrMagnitude);
                 float s = Mathf.Sqrt(kinetic / raw);
 
                 Vector3 vc = (ion.Velocity * ion.Mass + e.Velocity * e.Mass) / (ion.Mass + e.Mass);
@@ -423,6 +583,7 @@ public class Radiation : MonoBehaviour
                 }
                 else
                 {
+                    ion.Mass = ionMass;
                     ion.Velocity = vc + recoil * s;
                     ion.Charge = q + 1;
                     ion.CapturedElectrons = Mathf.Max(0, ion.CapturedElectrons - 1);
@@ -430,6 +591,7 @@ public class Radiation : MonoBehaviour
                     ion.TemporaryAnionRemainingFs = ion.TemporaryAnionEnergyEv = 0f;
                 }
                 particles.Spawn("electron", center - dir * dist, vc + u2 * s);
+                Debug.Log($"Electron impact ionization: {atom.symbol} q={q}->{q + 1}, E={before:F2} eV, I={I:F2} eV.", this);
                 return true;   // danh sách đã đổi
             }
         }

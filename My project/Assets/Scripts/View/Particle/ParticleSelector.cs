@@ -110,8 +110,14 @@ public class ParticleSelector : MonoBehaviour
                 if (!selection.Contains(pressed)) SelectOnly(pressed);
                 dragStartPosition = pressed.transform.position;
                 dragOrigins.Clear();
-                foreach (var view in selection)
-                    if (view) dragOrigins.Add((view, view.transform.position));
+                bool single = keys != null && keys.altKey.isPressed; // giữ Alt để tách một nguyên tử
+                foreach (var view in particles.Views)
+                {
+                    bool moved = selection.Contains(view);
+                    if (!moved && !single && view.Model is Atom a && a.Molecule != null)
+                        moved = selection.Exists(s => s && s.Model is Atom b && b.Molecule == a.Molecule);
+                    if (moved) dragOrigins.Add((view, view.transform.position));
+                }
             }
             if (dragging)
             {

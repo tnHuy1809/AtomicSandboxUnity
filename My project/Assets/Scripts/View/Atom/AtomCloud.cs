@@ -31,6 +31,7 @@ public class AtomCloud : MonoBehaviour
     int n, l, m;            // trạng thái kích thích (nguyên tử 1 electron)
     float scale = 1f;
     float cloudRadius99;
+    float effectiveRadius;
 
     GameObject ring;
     Mesh ringMesh;
@@ -41,10 +42,8 @@ public class AtomCloud : MonoBehaviour
         model = particle;
         atom = definition;
 
-        if (atom.radius > 0f)
-        {
-            model.Diameter = 2f * atom.radius;
-        }
+        effectiveRadius = AtomRadii.Radius(atom, model.Charge);
+        model.Diameter = 2f * effectiveRadius;
         Build();
         CreateRing();
         if (atom.radius > 0f)
@@ -135,10 +134,12 @@ public class AtomCloud : MonoBehaviour
         // Recalculate on every charge change, including H+ receiving its first electron.
         scale = 1f;
         cloudRadius99 = (float)ComputeCloudRadius(CloudProbability);
-        if (atom.radius > 0f && cloudRadius99 > 0f)
+        effectiveRadius = AtomRadii.Radius(atom, model.Charge);
+        model.Diameter = 2f * effectiveRadius;
+        if (effectiveRadius > 0f && cloudRadius99 > 0f)
         {
             const float ringFactor = 1.5f;
-            scale = atom.radius * ringFactor / cloudRadius99;
+            scale = effectiveRadius * ringFactor / cloudRadius99;
             cloudRadius99 *= scale;
         }
 
@@ -214,7 +215,11 @@ public class AtomCloud : MonoBehaviour
         float size = Mathf.Max(DotSize, pixel * 1.5f);
         if (cloudRadius99 > 0f) size = Mathf.Min(size, cloudRadius99 * 2f);
 
-        for (int i = 0; i < Count; i++)
+        // Giảm số điểm ở xa theo bán kính chiếu trên màn hình.
+        float projectedRadius = cloudRadius99 / Mathf.Max(pixel, 0.000001f);
+        int visibleCount = Mathf.Clamp(Mathf.RoundToInt(projectedRadius * 24f), 256, Count);
+        visibleCount = Mathf.Min(Count, Mathf.Max(visibleCount, electrons.Count));
+        for (int i = 0; i < visibleCount; i++)
         {
             var (orbital, color) = electrons[i % electrons.Count];
             float age = (Time.time - born[i]) / Lifetime;
@@ -229,8 +234,8 @@ public class AtomCloud : MonoBehaviour
             dots[i] = Dot(center + offset, size, color);
         }
 
-        dots[Count] = Dot(center, Mathf.Max(atom.nucleusDiameter, pixel * 3f), new Color(1f, 0.4f, 0.3f));
-        ps.SetParticles(dots, dots.Length);
+        dots[visibleCount] = Dot(center, Mathf.Max(atom.nucleusDiameter, pixel * 3f), new Color(1f, 0.4f, 0.3f));
+        ps.SetParticles(dots, visibleCount + 1);
     }
 
     static ParticleSystem.Particle Dot(Vector3 position, float size, Color color) => new()

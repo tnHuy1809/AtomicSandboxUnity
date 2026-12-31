@@ -38,6 +38,9 @@ public class ParametersPanel : MonoBehaviour
     public float Speed { get; private set; } = 1000f;        // as/s
     public float LaunchVelocity { get; private set; } = 20f; // Å/fs
     public float ChamberScale { get; private set; } = 1f;
+    public static bool ShowBonds { get; private set; }
+    public static bool SimpleAtoms { get; private set; } = true;
+    public static bool ShowChamberEdges { get; private set; } = true;
     public bool Running { get; private set; } = true;
     public float WallLoss { get; private set; } = 0f;   // 0 = đàn hồi
 
@@ -46,7 +49,7 @@ public class ParametersPanel : MonoBehaviour
     {
         public float speed, wallLoss, velocity, wavelength, scale, temperature;
         public double elapsed;
-        public bool running, launch, field, box, xy, xz, yz, trail;
+        public bool running, launch, field, box, xy, xz, yz, trail, chamberEdges, simpleAtoms;
     }
 
     static SceneSettings? pendingSettings;
@@ -60,7 +63,7 @@ public class ParametersPanel : MonoBehaviour
             wavelength = PhotonWavelength, scale = ChamberScale, temperature = Temperature,
             elapsed = elapsedFs, running = Running, launch = LaunchMode,
             field = fieldOn, box = boxOn, xy = showXY, xz = showXZ, yz = showYZ,
-            trail = ParticleView.ShowTrail
+            trail = ParticleView.ShowTrail, chamberEdges = ShowChamberEdges, simpleAtoms = SimpleAtoms
         };
     }
 
@@ -97,6 +100,8 @@ public class ParametersPanel : MonoBehaviour
             LaunchMode = settings.launch;
             fieldOn = settings.field;
             boxOn = settings.box;
+            ShowChamberEdges = settings.chamberEdges;
+            SimpleAtoms = settings.simpleAtoms;
             showXY = settings.xy;
             showXZ = settings.xz;
             showYZ = settings.yz;
@@ -173,7 +178,7 @@ public class ParametersPanel : MonoBehaviour
         };
         var c = Section(scroll, "CONTROLS");
         
-        Control(c, "Simulation speed", "as/s", 0.0005f, 25000f, Speed, v => Speed = v, decimals: 5);
+        Control(c, "Simulation speed", "as/s", 0.0005f, 250000f, Speed, v => Speed = v, decimals: 5);
         Control(c, "Wall loss", "", 0f, 1f, WallLoss, v => WallLoss = v, decimals: 2);
         var row = Box(c, "row");
         pauseButton = Btn(row, "Pause", "btn", ToggleRunning);
@@ -307,11 +312,11 @@ public class ParametersPanel : MonoBehaviour
         var scaleRow = Box(size, "row");
         Text(scaleRow, "Scale", "name");
         var scaleValue = Text(scaleRow, $"{ChamberScale:0.00}x", "value");
-        var scaleSlider = new Slider(1f, 10f) { value = ChamberScale, focusable = false };
+        var scaleSlider = new Slider(0.1f, 10f) { value = ChamberScale, focusable = false };
         scaleSlider.AddToClassList("chamber-scale-slider");
         size.Add(scaleSlider);
         var scaleLimits = Box(size, "row");
-        Text(scaleLimits, "1x", "limit");
+        Text(scaleLimits, "0.1x", "limit");
         Text(scaleLimits, "10x", "limit");
 
         void ApplyChamberScale(float scale)
@@ -326,7 +331,18 @@ public class ParametersPanel : MonoBehaviour
         scaleSlider.RegisterCallback<PointerUpEvent>(_ =>
             Debug.Log($"Applied parameter 'Chamber scale': {ChamberScale:0.00}x.", this));
 
+        var bondSection = Section(scroll, "MOLECULE");
+        var simpleToggle = new Toggle("Simple atoms") { value = SimpleAtoms };
+        bondSection.Add(simpleToggle);
+        simpleToggle.RegisterValueChangedCallback(e => SimpleAtoms = e.newValue);
+        var bondToggle = new Toggle("Show bonds") { value = ShowBonds };
+        bondSection.Add(bondToggle);
+        bondToggle.RegisterValueChangedCallback(e => ShowBonds = e.newValue);
+
         var gridSection = Section(scroll, "CHAMBER GRID");
+        var edgeToggle = new Toggle("Show chamber edges") { value = ShowChamberEdges };
+        gridSection.Add(edgeToggle);
+        edgeToggle.RegisterValueChangedCallback(e => ShowChamberEdges = e.newValue);
         var xyGrid = new Toggle("XY") { value = showXY };
         var xzGrid = new Toggle("XZ") { value = showXZ };
         var yzGrid = new Toggle("YZ") { value = showYZ };

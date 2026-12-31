@@ -152,7 +152,7 @@ MonoBehaviour:
   photons: {fileID: 797446125}
   bremsBoost: 1000000
   captureBoost: 100000
-  debugCapture: 1
+  debugCapture: 0
   debugCaptureChance: 0.25
   panel: {fileID: 900000004}
   boundDecayChance: 0.2

@@ -93,16 +93,37 @@ public class DragDrop : MonoBehaviour
     void ApplyChamberScale(float newScale)
     {
         if (!chamber) return;
-        newScale = Mathf.Clamp(newScale, 1f, 10f);
+        newScale = Mathf.Clamp(newScale, 0.1f, 10f);
         if (Mathf.Approximately(newScale, appliedChamberScale)) return;
 
-        float velocityRatio = appliedChamberScale / newScale;
-
-        // Reversible adiabatic scaling for an ideal gas: T ∝ L^-2 and speed ∝ L^-1.
-        // Particle positions and recorded trails stay in world space as the chamber moves around them.
+        float ratio = newScale / appliedChamberScale;
+        Vector3 center = chamber.transform.position;
+        var done = new HashSet<Particle>();
         foreach (Particle particle in Particles)
         {
-            if (particle.Mass > 0f) particle.Velocity *= velocityRatio;
+            if (particle.Mass <= 0f || done.Contains(particle)) continue;
+            var group = particle is Atom a && a.Molecule != null
+                ? a.Molecule.Atoms.Cast<Particle>().ToList()
+                : new List<Particle> { particle };
+            float mass = 0f;
+            Vector3 com = Vector3.zero, vcm = Vector3.zero;
+            foreach (var p in group)
+            {
+                mass += p.Mass;
+                com += p.Position * p.Mass;
+                vcm += p.Velocity * p.Mass;
+            }
+            if (mass <= 0f) continue;
+            com /= mass;
+            vcm /= mass;
+            // Dời cả phân tử theo khối tâm, giữ độ dài và dao động bên trong.
+            foreach (var p in group)
+            {
+                p.Position += (com - center) * (ratio - 1f);
+                p.Velocity += vcm * (1f / ratio - 1f);
+                p.Trail.Clear();
+                done.Add(p);
+            }
         }
 
         chamber.SetScale(newScale);

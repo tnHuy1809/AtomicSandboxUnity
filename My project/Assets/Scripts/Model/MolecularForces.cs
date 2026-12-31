@@ -1,10 +1,47 @@
 using UnityEngine;
 
+/// Thế Morse theo từng bậc liên kết. Số liệu xấp xỉ.
 public static class MolecularForces
 {
     const float EvPerUnit = 103.64f;
+    const float Cutoff = 3f;          // bội số của r0
+    const float BondRange = 1.25f;    // bội số của r0
+    const float CoulombK = 0.138935f;
+    const float CoulombSoft = 0.2f;
 
-    // Covalent radii in Å for common elements. Other elements use a rough estimate.
+    // Lõi đẩy xấp xỉ cho hai ion độc lập. Bán kính cộng hóa trị chỉ là
+    // đại diện khi chưa có bán kính ion theo điện tích và số phối trí.
+    static bool IonicCore(Atom a, Atom b, float r, out float energy, out float force)
+    {
+        energy = force = 0f;
+        if (a.Charge == 0f || b.Charge == 0f ||
+            (a.Molecule != null && a.Molecule == b.Molecule)) return false;
+        float r0 = Mathf.Max(0.6f, AtomRadii.Radius(a.Def, a.Charge) + AtomRadii.Radius(b.Def, b.Charge));
+        float rho = Mathf.Clamp(0.15f * r0, 0.15f, 0.5f);
+        float softened = r0 * r0 + CoulombSoft * CoulombSoft;
+        // Cân bằng hút Coulomb tại r0 cho cặp trái dấu.
+        float f0 = CoulombK * Mathf.Abs(a.Charge * b.Charge) * r0
+                   / (softened * Mathf.Sqrt(softened));
+        force = f0 * Mathf.Exp((r0 - r) / rho);
+        energy = force * rho;
+        return true;
+    }
+
+    public static Vector3 IonicCoreForce(Atom a, Atom b)
+    {
+        Vector3 d = a.Position - b.Position;
+        float r = d.magnitude;
+        if (r < 0.0001f || !IonicCore(a, b, r, out _, out float force)) return Vector3.zero;
+        return d * (force / r);
+    }
+
+    public static float IonicCoreEnergyEv(Atom a, Atom b)
+    {
+        IonicCore(a, b, Vector3.Distance(a.Position, b.Position), out float energy, out _);
+        return energy * EvPerUnit;
+    }
+
+    // Bán kính cộng hoá trị (Å), dùng cho cặp không có trong bảng.
     static float Radius(Atom a) => a.Def.protons switch
     {
         1 => 0.31f, 6 => 0.76f, 7 => 0.71f, 8 => 0.66f,
@@ -13,21 +50,47 @@ public static class MolecularForces
         _ => Mathf.Clamp(a.Def.radius * 0.65f, 0.4f, 2.5f)
     };
 
-    static void Parameters(Atom a, Atom b, out float r0, out float depth)
+    // (Z nhỏ, Z lớn, bậc) -> (độ dài Å, độ sâu eV)
+    static void Parameters(Atom a, Atom b, int order, out float r0, out float depth)
     {
         int z1 = Mathf.Min(a.Def.protons, b.Def.protons);
         int z2 = Mathf.Max(a.Def.protons, b.Def.protons);
-        // Approximate bond energies for selected pairs; fallback is illustrative.
-        r0 = Radius(a) + Radius(b);
-        depth = (z1, z2) switch
+        (r0, depth) = (z1, z2, order) switch
         {
-            (1, 1) => 4.75f, (1, 6) => 4.3f, (1, 7) => 4.0f,
-            (1, 8) => 4.8f, (6, 6) => 3.6f, (7, 7) => 9.8f,
-            (8, 8) => 5.1f, _ => 2f
+            (1, 1, 1) => (0.741f, 4.75f),
+            (1, 6, 1) => (1.09f, 4.3f),
+            (1, 7, 1) => (1.01f, 4.0f),
+            (1, 8, 1) => (0.96f, 4.8f),
+            (1, 9, 1) => (0.92f, 5.9f),
+            (1, 17, 1) => (1.27f, 4.5f),
+            (6, 6, 1) => (1.54f, 3.6f), (6, 6, 2) => (1.34f, 6.3f), (6, 6, 3) => (1.20f, 8.7f),
+            (6, 7, 1) => (1.47f, 3.0f), (6, 7, 2) => (1.28f, 6.4f), (6, 7, 3) => (1.16f, 9.2f),
+            (6, 8, 1) => (1.43f, 3.7f), (6, 8, 2) => (1.21f, 7.7f), (6, 8, 3) => (1.13f, 11.1f),
+            (7, 7, 1) => (1.45f, 1.7f), (7, 7, 2) => (1.25f, 4.3f), (7, 7, 3) => (1.10f, 9.8f),
+            (7, 8, 1) => (1.40f, 2.1f), (7, 8, 2) => (1.21f, 6.3f),
+            (8, 8, 1) => (1.48f, 1.5f), (8, 8, 2) => (1.21f, 5.1f),
+            (8, 16, 1) => (1.57f, 3.7f), (8, 16, 2) => (1.43f, 5.4f),
+            (9, 9, 1) => (1.42f, 1.6f),
+            (17, 17, 1) => (1.99f, 2.5f),
+            _ => ((Radius(a) + Radius(b)) * (1f - 0.1f * (order - 1)), 2f * order)
         };
-        if (z1 == 1 && z2 == 1) r0 = 0.741f;
-        if (z1 == 7 && z2 == 7) r0 = 1.098f;
-        if (z1 == 8 && z2 == 8) r0 = 1.21f;
+    }
+
+    static float Alpha(float r0) => 1.944f * 0.741f / r0;
+
+    static float Morse(float r, float r0, float depth)
+    {
+        float x = Mathf.Exp(Mathf.Min(12f, -Alpha(r0) * (r - r0)));
+        return depth * ((1f - x) * (1f - x) - 1f);
+    }
+
+    // Đã liên kết: bậc đang có. Chưa: bậc có thể tạo. 0 = chỉ đẩy.
+    static int PairOrder(Atom a, Atom b)
+    {
+        if (a.Orders.TryGetValue(b, out int order)) return order;
+        if (a.Charge != 0f && b.Charge != 0f) return 0; // Không tạo liên kết giữa hai ion.
+        if (a.Molecule != null && a.Molecule == b.Molecule) return 0;
+        return Mathf.Min(3, Mathf.Min(a.FreeToward(b), b.FreeToward(a)));
     }
 
     public static void Unbind(Particle p)
@@ -35,68 +98,91 @@ public static class MolecularForces
         if (p is Atom atom) Molecule.Detach(atom);
     }
 
-    public static float PotentialEv(float r)
+    /// Thế của một cặp, khớp đúng với lực trong Apply.
+    public static float EnergyEv(Atom a, Atom b)
     {
-        float x = Mathf.Exp(-1.944f * (r - 0.741f));
-        return 4.75f * ((1f - x) * (1f - x) - 1f);
+        if (a.Charge != 0f && b.Charge != 0f && !a.Orders.ContainsKey(b)) return 0f;
+        int order = PairOrder(a, b);
+        Parameters(a, b, Mathf.Max(1, order), out float r0, out float depth);
+        float r = Vector3.Distance(a.Position, b.Position);
+        if (order > 0) return r > Cutoff * r0 ? 0f : Morse(r, r0, depth);
+        return r < r0 ? Morse(r, r0, depth) + depth : 0f;
     }
 
-    public static float PairPotentialEv(Atom a, Atom b, float r)
-    {
-        Parameters(a, b, out float r0, out float depth);
-        float x = Mathf.Exp(Mathf.Min(12f, -1.944f * 0.741f / r0 * (r - r0)));
-        return depth * ((1f - x) * (1f - x) - 1f);
-    }
-
-    /// Pairwise Morse prototype. Valence limits new links; parameters are approximate.
+    /// Trả về năng lượng (eV) phát ra dưới dạng photon.
     public static float Apply(Particle a, Particle b, bool canRadiate)
     {
         if (a is not Atom x || b is not Atom y) return 0f;
-        if (Mathf.Abs(a.Charge) > 0.01f || Mathf.Abs(b.Charge) > 0.01f)
+
+        bool bonded = x.Orders.ContainsKey(y);
+        if (bonded && x.Charge * y.Charge > 0f)
         {
-            if (x.Neighbors.Contains(y)) Molecule.Unlink(x, y);
+            Molecule.Unlink(x, y);
             return 0f;
         }
-        Parameters(x, y, out float r0, out float depth);
+        // Mất hoá trị (ion hoá, nhận electron): tháo, bước sau tự nối lại với bậc thấp hơn.
+        if (bonded && (x.OverValence || y.OverValence))
+        {
+            Molecule.Unlink(x, y);
+            return 0f;
+        }
+        if (!bonded && x.Charge != 0f && y.Charge != 0f) return 0f;
+
+        int order = PairOrder(x, y);
+        Parameters(x, y, Mathf.Max(1, order), out float r0, out float depth);
         Vector3 d = a.Position - b.Position;
         float r = d.magnitude;
-        bool bonded = x.Neighbors.Contains(y);
-        if (r > 2.5f * r0)
+        if (bonded && r > Cutoff * r0)
         {
-            if (bonded) Molecule.Unlink(x, y);
+            Molecule.Unlink(x, y);
             return 0f;
         }
-        if (r < 0.0001f) return 0f;
-        bool available = bonded || (Molecule.BondCount(x) < x.Valence && Molecule.BondCount(y) < y.Valence);
-        // Saturated atoms retain short range repulsion.
-        if (!available && r >= r0) return 0f;
-        if (available && !bonded && r < 1.25f * r0) new Molecule(x, y);
-        float alpha = 1.944f * 0.741f / r0;
+        if (r < 0.0001f || (order == 0 ? r >= r0 : r > Cutoff * r0)) return 0f;
+
+        if (!bonded && order > 0 && r < BondRange * r0)
+        {
+            new Molecule(x, y, order);
+            bonded = true;
+            Debug.Log($"Bond {x.Def.symbol}-{y.Def.symbol}, order {order}");
+        }
+
+        float alpha = Alpha(r0);
         float exp = Mathf.Exp(Mathf.Min(12f, -alpha * (r - r0)));
         Vector3 force = -2f * alpha * depth / EvPerUnit * exp * (1f - exp) * d / r;
         a.AddForce(force);
         b.AddForce(-force);
 
+        if (!canRadiate || !bonded) return 0f;
+
+        // Còn hoá trị ở cả hai đầu thì nâng bậc, phần thế giảm được phát ra.
+        int higher = Mathf.Min(3, order + Mathf.Min(x.FreeToward(y), y.FreeToward(x)));
+        if (higher > order)
+        {
+            Parameters(x, y, higher, out float r1, out float depth1);
+            float drop = Morse(r, r0, depth) - Morse(r, r1, depth1);
+            if (r < BondRange * r1 && drop > 0.05f)
+            {
+                x.Orders[y] = y.Orders[x] = higher;
+                x.CooledNeighbors.Remove(y);
+                y.CooledNeighbors.Remove(x);
+                return drop;
+            }
+        }
+
+        // Làm nguội một lần gần đáy giếng để cặp bị bắt lại.
         Vector3 v = a.Velocity - b.Velocity;
-        if (!canRadiate || !x.Neighbors.Contains(y) || r > 1.1f * r0 || Vector3.Dot(d, v) >= 0f) return 0f;
-        if (x.CooledNeighbors.Contains(y)) return 0f;
-        // Illustrative energy loss near the well minimum can trap an incoming pair.
-        // Keep a small vibration and preserve the center of mass velocity.
+        if (r > 1.1f * r0 || Vector3.Dot(d, v) >= 0f || x.CooledNeighbors.Contains(y)) return 0f;
         float total = a.Mass + b.Mass;
-        float mu = a.Mass * b.Mass / total;
-        float ke = 0.5f * mu * v.sqrMagnitude * EvPerUnit;
-        float potential = PairPotentialEv(x, y, r);
-        float target = -depth + Mathf.Min(0.3f, depth * 0.1f);
-        float remainingKe = target - potential;
-        const float minEmissionEv = 0.05f;
-        if (remainingKe < 0f || ke - remainingKe < minEmissionEv) return 0f;
+        float ke = 0.5f * a.Mass * b.Mass / total * v.sqrMagnitude * EvPerUnit;
+        float remaining = -depth + Mathf.Min(0.3f, depth * 0.1f) - Morse(r, r0, depth);
+        if (remaining < 0f || ke - remaining < 0.05f || ke - remaining > depth + 1f) return 0f;
         Vector3 center = (a.Velocity * a.Mass + b.Velocity * b.Mass) / total;
-        v *= Mathf.Sqrt(remainingKe / ke);
+        v *= Mathf.Sqrt(remaining / ke);
         a.Velocity = center + v * (b.Mass / total);
         b.Velocity = center - v * (a.Mass / total);
         x.BondStable = y.BondStable = true;
         x.CooledNeighbors.Add(y);
         y.CooledNeighbors.Add(x);
-        return ke - remainingKe;
+        return ke - remaining;
     }
 }

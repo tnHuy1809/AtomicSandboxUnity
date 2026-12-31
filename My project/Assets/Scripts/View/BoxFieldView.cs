@@ -41,9 +41,13 @@ public class BoxFieldView : MonoBehaviour
         if (meshRenderer) meshRenderer.enabled = on;
     }
 
+    float nextFieldUpdate;
+
     void LateUpdate()
     {
         if (!meshRenderer.enabled || !particles || !chamber) return;
+        if (Time.unscaledTime < nextFieldUpdate) return;
+        nextFieldUpdate = Time.unscaledTime + 0.1f;
         if (!fieldCamera) fieldCamera = Camera.main;
         vertices.Clear();
         colors.Clear();

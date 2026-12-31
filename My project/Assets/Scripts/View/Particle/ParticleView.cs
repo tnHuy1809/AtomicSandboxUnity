@@ -6,6 +6,9 @@ public class ParticleView : MonoBehaviour
     Particle model;
     Renderer particleRenderer;
     MaterialPropertyBlock imageProperties;
+    AtomDef atomDefinition;
+    AtomCloud cloud;
+    bool? simpleMode;
     
 
     static readonly int BaseMapId = Shader.PropertyToID("_BaseMap");
@@ -53,11 +56,34 @@ public class ParticleView : MonoBehaviour
         {
             // Bar cards use the scientific atom id; sandbox labels use the element symbol.
             model.DisplayName = atom.symbol;
-            particleRenderer.enabled = false;
-            gameObject.AddComponent<AtomCloud>().Init(model, atom);
+            atomDefinition = atom;
+            model.Diameter = 2f * AtomRadii.Radius(atom, model.Charge);
+            ApplyAtomMode();
             return;
         }
         UpdateImage();
+    }
+
+    void ApplyAtomMode()
+    {
+        if (atomDefinition == null || simpleMode == ParametersPanel.SimpleAtoms) return;
+        simpleMode = ParametersPanel.SimpleAtoms;
+        particleRenderer.enabled = simpleMode.Value;
+        if (simpleMode.Value)
+        {
+            if (cloud) { cloud.enabled = false; Destroy(cloud); cloud = null; }
+            imageProperties ??= new MaterialPropertyBlock();
+            particleRenderer.GetPropertyBlock(imageProperties);
+            Color color = AtomColorCatalog.Get(atomDefinition.id);
+            imageProperties.SetColor("_BaseColor", color);
+            imageProperties.SetColor("_Color", color);
+            particleRenderer.SetPropertyBlock(imageProperties);
+        }
+        else
+        {
+            cloud = gameObject.AddComponent<AtomCloud>();
+            cloud.Init(model, atomDefinition);
+        }
     }
 
     void UpdateImage()
@@ -89,6 +115,11 @@ public class ParticleView : MonoBehaviour
 
     void LateUpdate()
     {
+        if (atomDefinition != null)
+        {
+            model.Diameter = 2f * AtomRadii.Radius(atomDefinition, model.Charge);
+            ApplyAtomMode();
+        }
         if (model != null) transform.position = model.Position;
 
         var cam = Camera.main;
@@ -108,6 +139,11 @@ public class ParticleView : MonoBehaviour
 
     void DrawTrail(float width)
     {
+        if (!ShowTrail)
+        {
+            if (trail) trail.enabled = false;
+            return;
+        }
         if (!trail)
         {
             var go = new GameObject("Trail");

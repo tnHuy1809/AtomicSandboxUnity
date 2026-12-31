@@ -14,7 +14,13 @@ public class ParticleSimulation : MonoBehaviour
     [SerializeField] SimulationChamber chamber;
     [SerializeField] Radiation radiation;
     [SerializeField] bool radiationOn = true; // tắt khi kiểm tra Coulomb
-    [SerializeField] bool showSphereIntersections = true;
+    [SerializeField, Min(0f)] float ionCoolingRate = 0.02f; // 1/fs, làm nguội minh họa
+    [SerializeField] bool showIonAttraction = true;
+    [SerializeField, Min(0.1f)] float attractionDisplayRange = 6f;
+    readonly List<LineRenderer> attractionLines = new();
+    Material attractionMaterial;
+    float nextOverlayUpdate;
+
     readonly List<LineRenderer> intersectionLines = new();
     Material intersectionMaterial;
     GameObject outlineObject;
@@ -26,52 +32,124 @@ public class ParticleSimulation : MonoBehaviour
 
     void LateUpdate()
     {
-        int used = 0;
         var cam = Camera.main;
-        if (showSphereIntersections && cam && particles)
+        UpdateBondLines(cam);
+        // Các lớp phủ hình học không cần dựng lại ở mọi khung hình.
+        if (Time.unscaledTime < nextOverlayUpdate) return;
+        nextOverlayUpdate = Time.unscaledTime + 0.05f;
+        UpdateMoleculeOutlines(cam);
+        UpdateIonAttraction(cam);
+    }
+
+    void UpdateIonAttraction(Camera cam)
+    {
+        int used = 0;
+        if (showIonAttraction && cam && particles)
         {
             var list = particles.Particles;
             for (int i = 0; i < list.Count; i++)
             for (int j = i + 1; j < list.Count; j++)
             {
-                if (list[i] is not Atom a || list[j] is not Atom b) continue;
-                float ra = a.Diameter * 0.5f, rb = b.Diameter * 0.5f;
-                Vector3 delta = b.Position - a.Position;
-                float d = delta.magnitude;
-                if (d <= Mathf.Abs(ra - rb) || d >= ra + rb || d < 0.0001f) continue;
-                // Intersection of two spheres is a circle in a plane normal to their centers.
-                Vector3 normal = delta / d;
-                float offset = (ra * ra - rb * rb + d * d) / (2f * d);
-                float radius = Mathf.Sqrt(Mathf.Max(0f, ra * ra - offset * offset));
-                Vector3 center = a.Position + normal * offset;
-                Vector3 u = Vector3.Cross(normal, Mathf.Abs(normal.y) < 0.9f ? Vector3.up : Vector3.right).normalized;
-                Vector3 v = Vector3.Cross(normal, u);
-                if (used == intersectionLines.Count)
+                if (list[i] is not Atom a || list[j] is not Atom b || a.Charge * b.Charge >= 0f) continue;
+                Vector3 d = b.Position - a.Position;
+                float length = d.magnitude;
+                if (length < 0.001f || length > attractionDisplayRange) continue;
+                for (int direction = 0; direction < 2; direction++)
                 {
-                    if (!intersectionMaterial) intersectionMaterial = new Material(Shader.Find("Sprites/Default"));
-                    var go = new GameObject("Atom sphere intersection");
+                Atom source = direction == 0 ? a : b;
+                Vector3 delta = direction == 0 ? d : -d;
+                Vector3 axis = delta / length;
+                Vector3 side = Vector3.Cross(axis, cam.transform.forward).normalized;
+                if (side.sqrMagnitude < 0.01f) side = cam.transform.right;
+                if (!attractionMaterial) attractionMaterial = new Material(Shader.Find("Sprites/Default"));
+                if (used == attractionLines.Count)
+                {
+                    var go = new GameObject("Ion attraction");
                     go.transform.SetParent(transform);
                     var line = go.AddComponent<LineRenderer>();
-                    line.sharedMaterial = intersectionMaterial;
+                    line.sharedMaterial = attractionMaterial;
                     line.useWorldSpace = true;
-                    line.loop = true;
-                    line.positionCount = 48;
-                    line.startColor = line.endColor = new Color(0.55f, 0.85f, 1f, 0.65f);
-                    intersectionLines.Add(line);
+                    line.positionCount = 4;
+                    attractionLines.Add(line);
                 }
-                var ring = intersectionLines[used++];
-                ring.gameObject.SetActive(true);
-                float depth = Mathf.Max(cam.nearClipPlane, Vector3.Dot(center - cam.transform.position, cam.transform.forward));
-                ring.widthMultiplier = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, cam.pixelHeight);
-                for (int k = 0; k < 48; k++)
+                var arrow = attractionLines[used++];
+                arrow.gameObject.SetActive(true);
+                arrow.widthMultiplier = 0.015f;
+                arrow.startColor = arrow.endColor = AtomColorCatalog.Get(source.Def.id);
+                Vector3 tip = source.Position + delta * 0.45f;
+                float head = Mathf.Min(0.2f, length * 0.15f);
+                arrow.SetPosition(0, source.Position);
+                arrow.SetPosition(1, tip);
+                arrow.SetPosition(2, tip - axis * head + side * head * 0.5f);
+                arrow.SetPosition(3, tip);
+                }
+            }
+        }
+        for (int i = used; i < attractionLines.Count; i++) attractionLines[i].gameObject.SetActive(false);
+    }
+
+    void CoolIons(float dt)
+    {
+        var list = particles.Particles;
+        float mass = 0f;
+        Vector3 centerVelocity = Vector3.zero;
+        foreach (var p in list)
+            if (p is Atom && p.Charge != 0f && p.Mass > 0f)
+            { mass += p.Mass; centerVelocity += p.Velocity * p.Mass; }
+        if (mass <= 0f) return;
+        centerVelocity /= mass;
+        float factor = Mathf.Exp(-ionCoolingRate * dt);
+        foreach (var p in list)
+            if (p is Atom && p.Charge != 0f && p.Mass > 0f)
+                p.Velocity = centerVelocity + (p.Velocity - centerVelocity) * factor;
+    }
+
+    void UpdateBondLines(Camera cam)
+    {
+        int used = 0;
+        if (ParametersPanel.ShowBonds && cam && particles)
+        {
+            var list = particles.Particles;
+            for (int i = 0; i < list.Count; i++)
+            {
+                if (list[i] is not Atom a) continue;
+                foreach (var b in a.Neighbors)
                 {
-                    float t = k * Mathf.PI * 2f / 48f;
-                    ring.SetPosition(k, center + radius * (u * Mathf.Cos(t) + v * Mathf.Sin(t)));
+                    // Draw each connection once, using parallel lines for its order.
+                    int j = list.IndexOf(b);
+                    if (j <= i) continue;
+                    Vector3 axis = b.Position - a.Position;
+                    Vector3 side = Vector3.Cross(axis, cam.transform.forward).normalized;
+                    if (side.sqrMagnitude < 0.01f) side = cam.transform.right;
+                    float depth = Mathf.Max(cam.nearClipPlane, Vector3.Dot(
+                        (a.Position + b.Position) * 0.5f - cam.transform.position, cam.transform.forward));
+                    float pixel = 2f * depth * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad) / Mathf.Max(1, cam.pixelHeight);
+                    int order = Molecule.BondOrder(a, b);
+                    for (int k = 0; k < order; k++)
+                    {
+                        if (used == intersectionLines.Count)
+                        {
+                            if (!intersectionMaterial) intersectionMaterial = new Material(Shader.Find("Sprites/Default"));
+                            var go = new GameObject("Molecular bond");
+                            go.transform.SetParent(transform);
+                            var line = go.AddComponent<LineRenderer>();
+                            line.sharedMaterial = intersectionMaterial;
+                            line.useWorldSpace = true;
+                            line.positionCount = 2;
+                            line.startColor = line.endColor = new Color(0.85f, 0.9f, 1f, 0.9f);
+                            intersectionLines.Add(line);
+                        }
+                        var bond = intersectionLines[used++];
+                        bond.gameObject.SetActive(true);
+                        bond.widthMultiplier = pixel * 1.5f;
+                        Vector3 offset = side * ((k - (order - 1) * 0.5f) * pixel * 4f);
+                        bond.SetPosition(0, a.Position + offset);
+                        bond.SetPosition(1, b.Position + offset);
+                    }
                 }
             }
         }
         for (int i = used; i < intersectionLines.Count; i++) intersectionLines[i].gameObject.SetActive(false);
-        UpdateMoleculeOutlines(cam);
     }
 
     // Draw the visible boundary of the projected circles in each connected molecule.
@@ -88,7 +166,7 @@ public class ParticleSimulation : MonoBehaviour
             Vector3 screen = cam.WorldToScreenPoint(a.Position);
             if (screen.z <= cam.nearClipPlane) continue;
             float pixelsPerUnit = cam.pixelHeight / (2f * screen.z * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
-            float radius = Mathf.Max(a.Def.radius * 1.5f * pixelsPerUnit, 12f);
+            float radius = Mathf.Max(AtomRadii.Radius(a.Def, a.Charge) * 1.5f * pixelsPerUnit, 12f);
             Color color = AtomColorCatalog.Get(a.Def.id);
             color.a = 0.85f;
             const int segments = 128;
@@ -103,7 +181,7 @@ public class ParticleSimulation : MonoBehaviour
                     Vector3 other = cam.WorldToScreenPoint(member.Position);
                     if (other.z <= cam.nearClipPlane) continue;
                     float otherScale = cam.pixelHeight / (2f * other.z * Mathf.Tan(cam.fieldOfView * 0.5f * Mathf.Deg2Rad));
-                    float otherRadius = Mathf.Max(member.Def.radius * 1.5f * otherScale, 12f);
+                    float otherRadius = Mathf.Max(AtomRadii.Radius(member.Def, member.Charge) * 1.5f * otherScale, 12f);
                     if ((sample - (Vector2)other).sqrMagnitude < otherRadius * otherRadius)
                     { hidden = true; break; }
                 }
@@ -144,6 +222,7 @@ public class ParticleSimulation : MonoBehaviour
         if (outlineObject) Destroy(outlineObject);
         if (outlineMesh) Destroy(outlineMesh);
         if (outlineMaterial) Destroy(outlineMaterial);
+        if (attractionMaterial) Destroy(attractionMaterial);
     }
 
     void Update()
@@ -168,6 +247,7 @@ public class ParticleSimulation : MonoBehaviour
             if (radiationOn && !pointerHeld && !cameraMoving && !ParticleSelector.IsDragging)
                 radiation.Apply(dt);
         }
+        CoolIons(total);
     }
 
     // Leapfrog: drift nửa bước → tính lực → kick → drift nửa bước
@@ -184,12 +264,18 @@ public class ParticleSimulation : MonoBehaviour
                 Particle a = list[i], b = list[j];
                 Vector3 r = a.Position - b.Position;
                 float d2 = r.sqrMagnitude + Softening * Softening;
-                Vector3 f = K * a.Charge * b.Charge / (d2 * Mathf.Sqrt(d2)) * r;
+                bool sameMol = a is Atom m && b is Atom n && m.Molecule != null && m.Molecule == n.Molecule;
+                Vector3 f = sameMol ? Vector3.zero : K * a.Charge * b.Charge / (d2 * Mathf.Sqrt(d2)) * r;
+                if (!sameMol && a is Atom ionA && b is Atom ionB)
+                    f += MolecularForces.IonicCoreForce(ionA, ionB);
                 float released = MolecularForces.Apply(a, b, radiationOn);
                 if (released > 0f) radiation.EmitBondPhoton((a.Position + b.Position) * 0.5f, released);
                 a.AddForce(f);
                 b.AddForce(-f);   // định luật III Newton
             }
+            
+        foreach (var p in list)
+            if (p is Atom atom) BondAngles.Apply(atom);
 
         foreach (var p in list)
         {
@@ -223,11 +309,62 @@ public class ParticleSimulation : MonoBehaviour
         particles.Spawn("proton", c, Vector3.zero);
         particles.Spawn("electron", c + Vector3.right * 2f, Vector3.up * 11.17f);
     }
+    [ContextMenu("Test Na + Cl2")]
+    void SpawnSaltTest()
+    {
+        Vector3 c = chamber.transform.position;
+        particles.Spawn("Chlorine", c - Vector3.right * 0.995f, Vector3.zero);
+        particles.Spawn("Chlorine", c + Vector3.right * 0.995f, Vector3.zero);
+        particles.Spawn("Sodium", c - Vector3.right * 10f, Vector3.right * 0.03f);
+        particles.Spawn("Sodium", c + Vector3.right * 10f, -Vector3.right * 0.03f);
+    }
+
     [ContextMenu("Test H2")]
     void SpawnH2Test()
     {
         Vector3 c = chamber.transform.position;
         particles.Spawn("hydrogen", c - Vector3.right * 0.4f, Vector3.zero);
         particles.Spawn("hydrogen", c + Vector3.right * 0.4f, Vector3.zero);
+    }
+    [ContextMenu("Test H2O")]
+    void SpawnWaterTest()
+    {
+        Vector3 c = chamber.transform.position;
+        particles.Spawn("Oxygen", c, Vector3.zero);
+        particles.Spawn("hydrogen", c + Vector3.right * 0.97f, Vector3.zero);
+        particles.Spawn("hydrogen", c + Vector3.up * 0.97f, Vector3.zero);
+    }
+    [ContextMenu("Test H2SO4")]
+    void SpawnSulfuricAcid()
+    {
+        Vector3 c = chamber.transform.position;
+        Vector3[] d = { new Vector3(1,1,1).normalized, new Vector3(-1,-1,1).normalized,
+                        new Vector3(-1,1,-1).normalized, new Vector3(1,-1,-1).normalized };
+        for (int i = 0; i < 2; i++)
+        {
+            Vector3 o = c + d[i] * 1.57f;
+            Vector3 side = Vector3.Cross(d[i], Vector3.up).normalized;
+            particles.Spawn("Oxygen", o, Vector3.zero);
+            var oxygen = particles.Particles[particles.Particles.Count - 1] as Atom;
+            particles.Spawn("hydrogen", o + (d[i] * 0.333f + side * 0.943f) * 0.96f, Vector3.zero);
+            var hydrogen = particles.Particles[particles.Particles.Count - 1] as Atom;
+            // Hai hạt được thả trong cùng frame, nên nối O–H trước bước mô phỏng đầu tiên.
+            if (oxygen != null && hydrogen != null) new Molecule(oxygen, hydrogen);
+        }
+        particles.Spawn("Sulfur", c, Vector3.zero);
+        particles.Spawn("Oxygen", c + d[2] * 1.43f, Vector3.zero);
+        particles.Spawn("Oxygen", c + d[3] * 1.43f, Vector3.zero);
+    }
+
+    [ContextMenu("Test bond order")]
+    void SpawnBondOrderTest()
+    {
+        Vector3 c = chamber.transform.position;
+        void Put(string id, float x, float y) =>
+            particles.Spawn(id, c + new Vector3(x, y, 0f), Vector3.zero);
+        Put("Oxygen", -0.6f, 8f);    Put("Oxygen", 0.6f, 8f);      // O=O
+        Put("Nitrogen", -0.55f, 0f); Put("Nitrogen", 0.55f, 0f);   // N≡N
+        Put("Carbon", 0f, -8f);                                    // CO2
+        Put("Oxygen", -1.21f, -8f);  Put("Oxygen", 1.21f, -8f);
     }
 }

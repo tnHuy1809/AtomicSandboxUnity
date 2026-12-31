@@ -1,7 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
 
-// Current two-atom bond model. Extend the bond collection for polyatomic molecules.
 public class Molecule
 {
     public readonly IReadOnlyList<Atom> Atoms;
@@ -27,9 +26,8 @@ public class Molecule
             .Select(c => digits[c - '0']).ToArray());
     }
 
-    public Molecule(Atom a, Atom b)
+    public Molecule(Atom a, Atom b, int order = 1)
     {
-        // Connected atoms share one molecule, including branches.
         var members = new HashSet<Atom>();
         if (a.Molecule != null) members.UnionWith(a.Molecule.Atoms);
         if (b.Molecule != null) members.UnionWith(b.Molecule.Atoms);
@@ -38,16 +36,22 @@ public class Molecule
         Atoms = members.ToList();
         if (!a.Neighbors.Contains(b)) a.Neighbors.Add(b);
         if (!b.Neighbors.Contains(a)) b.Neighbors.Add(a);
+        a.Orders[b] = order;
+        b.Orders[a] = order;
         foreach (var atom in Atoms) atom.Molecule = this;
     }
 
+    Molecule(IReadOnlyList<Atom> atoms) => Atoms = atoms;
+
     public static int BondCount(Atom atom) => atom?.Neighbors.Count ?? 0;
+
+    public static int BondOrder(Atom a, Atom b) =>
+        a != null && b != null && a.Orders.TryGetValue(b, out int order) ? order : 0;
 
     public static void Detach(Atom atom)
     {
         if (atom == null) return;
-        var neighbors = atom.Neighbors.ToArray();
-        foreach (var partner in neighbors) Unlink(atom, partner);
+        foreach (var partner in atom.Neighbors.ToArray()) Unlink(atom, partner);
     }
 
     public static void Unlink(Atom a, Atom b)
@@ -56,6 +60,8 @@ public class Molecule
         b.CooledNeighbors.Remove(a);
         a.Neighbors.Remove(b);
         b.Neighbors.Remove(a);
+        a.Orders.Remove(b);
+        b.Orders.Remove(a);
         Rebuild(a);
         Rebuild(b);
     }
@@ -74,6 +80,4 @@ public class Molecule
         var molecule = new Molecule(seen.ToList());
         foreach (var a in seen) a.Molecule = seen.Count > 1 ? molecule : null;
     }
-
-    Molecule(IReadOnlyList<Atom> atoms) => Atoms = atoms;
 }
