@@ -415,4 +415,101 @@ public class ParticleSimulation : MonoBehaviour
         Put("Carbon", 0f, -8f);                                    // CO2
         Put("Oxygen", -1.21f, -8f);  Put("Oxygen", 1.21f, -8f);
     }
+
+    [SerializeField, Min(1f)] float reactionTestSeconds = 5f;
+    readonly List<Particle> reactionTestParticles = new();
+    Coroutine reactionSuite;
+
+    [ContextMenu("Reaction tests/Run suite")]
+    void RunReactionSuite()
+    {
+        if (!Application.isPlaying || !particles || !chamber) return;
+        StopReactionSuite();
+        reactionSuite = StartCoroutine(ReactionSuite());
+    }
+
+    [ContextMenu("Reaction tests/Stop and remove test particles")]
+    void StopReactionSuite()
+    {
+        if (reactionSuite != null) StopCoroutine(reactionSuite);
+        reactionSuite = null;
+        ClearReactionTest();
+    }
+
+    void ClearReactionTest()
+    {
+        if (particles)
+            for (int i = particles.Views.Count - 1; i >= 0; i--)
+                if (reactionTestParticles.Contains(particles.Views[i].Model))
+                    particles.Remove(particles.Views[i]);
+        reactionTestParticles.Clear();
+    }
+
+    // Mỗi trường hợp bắt đầu từ các nguyên tử rời, gần khoảng cách liên kết.
+    // Kết quả ghi nhận cấu trúc quan sát được sau thời gian thực đã chọn.
+    System.Collections.IEnumerator ReactionSuite()
+    {
+        var cases = new List<(string name, string[] ids, Vector3[] positions, int orderSum, bool ionic)>
+        {
+            ("H2", new[]{"Hydrogen", "Hydrogen"},
+                new[]{Vector3.left * 0.37f, Vector3.right * 0.37f}, 1, false),
+            ("O2", new[]{"Oxygen", "Oxygen"},
+                new[]{Vector3.left * 0.605f, Vector3.right * 0.605f}, 2, false),
+            ("N2", new[]{"Nitrogen", "Nitrogen"},
+                new[]{Vector3.left * 0.55f, Vector3.right * 0.55f}, 3, false),
+            ("H2O", new[]{"Oxygen", "Hydrogen", "Hydrogen"},
+                new[]{Vector3.zero, Vector3.right * 0.96f,
+                    new Vector3(-0.25f, 0.927f, 0f)}, 2, false),
+            ("CO2", new[]{"Carbon", "Oxygen", "Oxygen"},
+                new[]{Vector3.zero, Vector3.right * 1.21f, Vector3.left * 1.21f}, 4, false),
+            ("CH4", new[]{"Carbon", "Hydrogen", "Hydrogen", "Hydrogen", "Hydrogen"},
+                new[]{Vector3.zero, new Vector3(1,1,1).normalized * 1.09f,
+                    new Vector3(1,-1,-1).normalized * 1.09f,
+                    new Vector3(-1,1,-1).normalized * 1.09f,
+                    new Vector3(-1,-1,1).normalized * 1.09f}, 4, false),
+            ("C2H4", new[]{"Carbon", "Carbon", "Hydrogen", "Hydrogen", "Hydrogen", "Hydrogen"},
+                new[]{Vector3.left * 0.67f, Vector3.right * 0.67f,
+                    new Vector3(-1.25f,0.92f,0), new Vector3(-1.25f,-0.92f,0),
+                    new Vector3(1.25f,0.92f,0), new Vector3(1.25f,-0.92f,0)}, 6, false),
+            ("NaCl", new[]{"Sodium", "Chlorine"},
+                new[]{Vector3.left * 1.75f, Vector3.right * 1.75f}, 0, true)
+        };
+        int matched = 0;
+        foreach (var test in cases)
+        {
+            ClearReactionTest();
+            Vector3 center = chamber.transform.position;
+            for (int i = 0; i < test.ids.Length; i++)
+            {
+                int before = particles.Particles.Count;
+                particles.Spawn(test.ids[i], center + test.positions[i], Vector3.zero);
+                if (particles.Particles.Count > before)
+                    reactionTestParticles.Add(particles.Particles[particles.Particles.Count - 1]);
+            }
+            Debug.Log($"Reaction test started: {test.name}", this);
+            yield return new WaitForSecondsRealtime(reactionTestSeconds);
+            int orders = 0, charged = 0;
+            float totalCharge = 0f;
+            bool connected = reactionTestParticles.Count == test.ids.Length;
+            Molecule group = null;
+            foreach (var p in reactionTestParticles)
+            {
+                if (p.Charge != 0f) charged++;
+                totalCharge += p.Charge;
+                if (p is not Atom a) { connected = false; continue; }
+                orders += a.UsedValence;
+                if (group == null) group = a.Molecule;
+                if (a.Molecule == null || a.Molecule != group) connected = false;
+            }
+            orders /= 2;
+            bool expected = test.ionic
+                ? reactionTestParticles.Count == test.ids.Length && charged == test.ids.Length && Mathf.Abs(totalCharge) < 0.01f
+                : connected && orders == test.orderSum;
+            if (expected) matched++;
+            Debug.Log($"Reaction {test.name}: {(expected ? "MATCH" : "OBSERVE")}, bond orders={orders}, connected={connected}, charged={charged}", this);
+        }
+        ClearReactionTest();
+        reactionSuite = null;
+        Debug.Log($"Reaction suite finished: {matched}/{cases.Count} matched.", this);
+    }
 }

@@ -146,6 +146,7 @@ public class CreativeBar : MonoBehaviour
         LoadAtoms();
         LoadSpecies(false, cationCards);
         LoadSpecies(true, anionCards);
+        LoadMolecules();
 
         foreach (var tab in new[] { "Particles", "Atom", "Cation", "Anion", "Molecule", "Saved" })
         {
@@ -178,6 +179,21 @@ public class CreativeBar : MonoBehaviour
         {
             if (p.family == "atom") continue;
             particleCards.Add(CreateCard(new VisualElement { name = p.id + "-slot" }, p.label, p.image));
+        }
+    }
+
+    readonly List<VisualElement> moleculeCards = new();
+
+    private void LoadMolecules()
+    {
+        moleculeCards.Clear();
+        foreach (var molecule in MoleculeCatalog.All())
+        {
+            var card = CreateCard(new VisualElement { name = "mol~" + molecule.id + "-slot" },
+                molecule.formula, null);
+            var icon = card.Q<VisualElement>(className: "icon");
+            if (icon != null) AddText(icon, molecule.formula, "title");
+            moleculeCards.Add(card);
         }
     }
 
@@ -232,7 +248,8 @@ public class CreativeBar : MonoBehaviour
         List<VisualElement> source = activeTab == "Particles" ? particleCards
             : activeTab == "Atom" ? atomCards
             : activeTab == "Cation" ? cationCards
-            : activeTab == "Anion" ? anionCards : null;
+            : activeTab == "Anion" ? anionCards
+            : activeTab == "Molecule" ? moleculeCards : null;
         if (source == null)
         {
             count.text = "EMPTY";

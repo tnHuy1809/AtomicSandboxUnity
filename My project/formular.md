@@ -47,32 +47,21 @@ $$
 
 ## 2. Gia tốc và cập nhật trạng thái hạt
 
-**Nguồn:** `Assets/Scripts/Model/Particle.cs`
-
-Gia tốc được suy ra từ định luật II Newton:
+Nguồn là Particle.cs và ParticleSimulation.cs. Gia tốc được tính theo định luật II Newton.
 
 $$
-\mathbf{a} = \frac{\mathbf{F}}{m}
+\mathbf a=\frac{\mathbf F}{m}.
 $$
 
-Trong `Step(dt)`, code cập nhật vận tốc trước rồi dùng vận tốc mới cập nhật vị trí:
+Step trôi vị trí nửa bước, tính lực, cập nhật vận tốc rồi trôi thêm nửa bước.
 
 $$
-\mathbf{v}_{n+1} = \mathbf{v}_{n} + \frac{\mathbf{F}_{n}}{m}\,\Delta t
+\mathbf x_{n+1/2}=\mathbf x_n+\frac12\mathbf v_n\Delta t,\quad
+\mathbf v_{n+1}=\mathbf v_n+\frac{\mathbf F_{n+1/2}}{m}\Delta t,\quad
+\mathbf x_{n+1}=\mathbf x_{n+1/2}+\frac12\mathbf v_{n+1}\Delta t.
 $$
 
-$$
-\mathbf{x}_{n+1} = \mathbf{x}_{n} + \mathbf{v}_{n+1}\,\Delta t
-$$
-
-Sau bước cập nhật, lực tích lũy được đặt lại:
-
-$$
-\mathbf{F} \leftarrow \mathbf{0}
-$$
-
-Đây là cách tích phân semi-implicit Euler (Euler–Cromer). `dt` đo bằng `fs`, khối lượng bằng `u`, vận tốc bằng `Å/fs`. Sau mỗi bước, lực tích lũy được đặt lại về vector 0 để bước sau tính lại.
-
+Lực tích lũy được đặt lại về 0 sau khi cập nhật vận tốc. Đơn vị gồm u, Å và fs.
 ## 3. Điện trường dùng để dựng đường sức
 
 **Nguồn:** `Assets/Scripts/View/ElectricFieldView.cs`
@@ -215,3 +204,107 @@ $$
 $$
 
 Màu marker và sóng được chọn từ bước sóng vật lý đổi sang nm, không phải từ $\lambda_{drawn}$. Photon di chuyển với $c=2997.92458\;\text{Å/fs}$ theo thời gian mô phỏng. Gói sóng có chiều dài tối thiểu `packetLength` và được kéo dài tới ít nhất ba bước sóng vẽ; sau khi ra khỏi buồng, vệt giữ trong `trailTime` giây thực.
+
+## 10. Tích phân và lực liên kết hiện tại
+
+Trong `ParticleSimulation.Step`, vị trí trôi nửa bước, lực được tính tại vị trí giữa bước, vận tốc nhận lực trong cả bước, rồi vị trí trôi nửa bước còn lại.
+
+$$
+x_{n+1/2}=x_n+\tfrac12 v_n\Delta t,\quad
+v_{n+1}=v_n+F_{n+1/2}\Delta t/m,\quad
+x_{n+1}=x_{n+1/2}+\tfrac12 v_{n+1}\Delta t.
+$$
+
+Đây là dạng drift–kick–drift. Mô phỏng dùng bước tối đa 0,0005 fs. Lực Coulomb bị bỏ qua giữa các nguyên tử thuộc cùng phân tử. Các thao tác phát xạ, giảm chấn và va thành có thể làm thay đổi năng lượng.
+
+Thế Morse trong `MolecularForces` dùng khoảng cách cân bằng $r_0$, độ sâu $D_e$ và hệ số $\alpha=1.944\cdot0.741/r_0$ theo Å.
+
+$$
+V_M(r)=D_e\big[(1-e^{-\alpha(r-r_0)})^2-1\big].
+$$
+
+Với $\hat{r}$ hướng từ hạt b đến a, lực hướng tâm trên a là
+
+$$
+\mathbf F_a=-\frac{2\alpha D_e}{103.64}
+e^{-\alpha(r-r_0)}\big(1-e^{-\alpha(r-r_0)}\big)\hat r.
+$$
+
+Hệ số 103,64 đổi từ eV sang đơn vị lực của mô phỏng. Code cắt liên kết khi $r>3r_0$. Các tham số theo cặp và bậc liên kết được tra trong bảng, với giá trị ước lượng cho cặp chưa có dữ liệu.
+
+## 11. Góc và góc nhị diện
+
+`BondAngles` dùng các vector đơn vị của miền liên kết và cặp electron riêng. Với $\mathbf u_i$ và trọng số $w_i$, lực tiếp tuyến được suy ra từ tổng đẩy gần đúng
+
+$$
+\mathbf P_i=\sum_{j\ne i}w_iw_j
+\frac{\mathbf u_i-\mathbf u_j}{\max(|\mathbf u_i-\mathbf u_j|,0.2)^3}.
+$$
+
+Code chiếu $\mathbf P_i$ lên mặt phẳng vuông góc $\mathbf u_i$, nhân $9/(103.64r)$ và cộng lực đối vào tâm. Trọng số miền liên kết bằng 1, cặp riêng bằng 1,25. Đây là mô hình hình học gần đúng.
+
+Với C=C có ba láng giềng ở mỗi C, mỗi bộ H–C=C–H đóng góp
+
+$$
+E_\mathrm{torsion}=\frac{V}{2}(1-\cos 2\varphi),\qquad
+\frac{dE}{d\varphi}=V\sin(2\varphi).
+$$
+
+Code dùng $V=1$ eV mỗi bộ, tối đa bốn bộ cho C2H4. Góc được tính bằng tích có hướng và atan2. Lực được phân phối theo đạo hàm góc lên bốn nguyên tử và đổi sang đơn vị mô phỏng bằng 103,64. Bộ gần thẳng hàng được bỏ qua.
+
+## 12. Ion và chuyển electron
+
+Lõi đẩy ion độc lập trong `MolecularForces` dùng tổng bán kính hiệu dụng làm $r_0$, với giới hạn dưới 0,6 Å.
+
+$$
+\rho=\operatorname{clamp}(0.15r_0,0.15,0.5),\qquad
+F_0=K|q_aq_b|\frac{r_0}{(r_0^2+\varepsilon^2)^{3/2}},
+\qquad F_\mathrm{core}=F_0 e^{(r_0-r)/\rho}.
+$$
+
+Thế lõi tương ứng là $U_\mathrm{core}=\rho F_\mathrm{core}$. Bán kính lấy từ `AtomRadii` theo nguyên tố và điện tích. Bảng ion có phạm vi giới hạn, các trạng thái khác dùng ước lượng.
+
+Trong nhánh Harpoon của `Radiation`, khoảng cách mềm $d=\sqrt{r^2+\varepsilon^2}$ và năng lượng ước lượng sau chuyển electron là
+
+$$
+\Delta E_\mathrm{released}=\frac{103.64K}{d}-(I-E_A)-E_\mathrm{bond}.
+$$
+
+$I$ là năng lượng ion hóa, $E_A$ là ái lực electron, $E_\mathrm{bond}$ là chi phí phá liên kết của chất nhận trong mô hình. Code xét kim loại có tối đa hai electron ngoài cùng và halogen có bảy electron ngoài cùng. Đây là quy tắc minh họa, chưa bao phủ mọi phản ứng.
+
+Ion hóa do va chạm dùng động năng tương đối $E=\tfrac12\mu v_\mathrm{rel}^2\cdot103.64$ với $\mu=m_1m_2/(m_1+m_2)$. Nhánh nguyên tử xét ngưỡng ion hóa, khoảng cách tiếp cận và xác suất minh họa. Các phân tử đang liên kết được bỏ qua trong nhánh này.
+
+## 13. Ổn định phân tử và thu buồng
+
+`Molecule stability` giảm vận tốc nội bộ sau khi trừ chuyển động khối tâm và quay gần đúng.
+
+$$
+\mathbf v'_i=\mathbf V_\mathrm{cm}+\boldsymbol\omega\times\mathbf r_i+
+e^{-\gamma\Delta t}\big[\mathbf v_i-\mathbf V_\mathrm{cm}-\boldsymbol\omega\times\mathbf r_i\big].
+$$
+
+$\gamma$ đo bằng 1/fs, mặc định 0,1. Năng lượng giảm được xem là truyền ra môi trường. Phép giảm chấn này có thể ảnh hưởng thời gian và khả năng phân ly.
+
+Khi đổi kích thước buồng, `DragDrop` dùng $s=L_\mathrm{new}/L_\mathrm{old}$ để dịch khối tâm nhóm.
+
+$$
+\mathbf x'_i=\mathbf x_i+(\mathbf X_\mathrm{cm}-\mathbf C)(s-1).
+$$
+
+Sau đó nhóm được dịch thêm nếu vượt biên. Vận tốc được giữ nguyên. Nếu mật độ quá cao hoặc nhóm lớn hơn buồng, vẫn có thể xảy ra chồng lấn.
+
+## 14. Dữ liệu phân tử và giới hạn mô hình
+
+`molecule.json` cung cấp tọa độ ban đầu theo Å và bậc liên kết. Tạo phân tử từ danh sách không tính nghiệm hàm sóng phân tử. Chế độ AtomReal cho phân tử lấy mẫu orbital nguyên tử và vùng liên kết minh họa.
+
+Bộ thử phản ứng trong `ParticleSimulation` quan sát cấu trúc sau một khoảng thời gian thực. MATCH biểu thị đạt điều kiện kiểm tra liên kết hoặc điện tích của trường hợp đó. OBSERVE biểu thị chưa đạt. Kết quả phụ thuộc tốc độ mô phỏng và điều kiện ban đầu.
+
+## 15. Hướng thiết kế tiếp theo
+
+Các nội dung sau là hướng nghiên cứu cho lần thiết kế tiếp theo.
+
+- Xác định phạm vi mô phỏng và mức độ chính xác cần đạt cho từng hiện tượng.
+- Phân biệt điện tích ion, điện tích riêng phần và số oxi hóa.
+- Xem xét cơ chế thay đổi liên kết có xét năng lượng kích hoạt và bảo toàn năng lượng.
+- Xác định cách biểu diễn ion đa nguyên tử, dung môi và mạng tinh thể.
+- Đo sai lệch năng lượng, động lượng và cấu trúc trong các trường hợp tham chiếu.

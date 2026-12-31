@@ -18,6 +18,14 @@
 - Nhãn sandbox và tiêu đề phân tử dùng Formula. Mỗi phân tử hiển thị một nhãn.
 - Al2O3 chưa có cơ chế chuyển nhiều electron và hình thành mạng tinh thể đầy đủ. Harpoon hiện ưu tiên chất nhận thuộc nhóm halogen.
 - Các thay đổi hình học và phản ứng chưa được xác nhận bằng chạy Unity.
+## Cập nhật danh sách phân tử và bộ thử
+
+- Resources/molecule.json chứa 12 phân tử H2, N2, O2, F2, Cl2, H2O, CO2, CH4, NH3, CO, SO2 và O3. Mỗi mục có tọa độ Å và bậc liên kết.
+- MoleculeCatalog đọc JSON. Tab Molecule trên CreativeBar tải danh sách. DragDrop tạo các nguyên tử và liên kết theo dữ liệu khi đặt.
+- ParticleSimulation có Reaction tests / Run suite gồm 8 trường hợp H2, O2, N2, H2O, CO2, CH4, C2H4 và NaCl. Console ghi MATCH hoặc OBSERVE theo điều kiện cấu trúc sau thời gian quan sát.
+- Khi thu chamber, DragDrop giữ vận tốc và dịch cả nhóm vào biên mới. Mật độ cao vẫn có thể gây chồng lấn và lực đẩy lớn.
+- Danh sách cung cấp cấu trúc ban đầu. Phản ứng tổng quát như H2 và O2 tạo nước qua tái sắp xếp liên kết còn chưa được mô phỏng đầy đủ.
+- Chưa xác nhận kết quả bộ thử hoặc chuyển động sau khi thu buồng trong Unity.
 ## Mục tiêu
 
 Unity project có hai scene: sandbox hạt trong buồng 3D (`SampleScene`) và chế độ quan sát electron cloud/orbital cùng cấu trúc hạt nhân (`AtomReal`). Sandbox có mô phỏng Coulomb giữa particle, field visualization, photon wave/marker, panel tham số và tương tác camera.
@@ -519,6 +527,45 @@ public static class IonizationCatalog
 }
 ```
 
+### "Assets/Catalog/MoleculeCatalog.cs"
+
+```csharp
+using System;
+using UnityEngine;
+
+[Serializable] public class MoleculeDefinition
+{
+    public string id, formula;
+    public MoleculeSite[] atoms;
+    public MoleculeLink[] bonds;
+}
+[Serializable] public class MoleculeSite
+{
+    public string atom;
+    public float x, y, z;
+    public Vector3 Position => new Vector3(x, y, z);
+}
+[Serializable] public class MoleculeLink { public int a, b, order = 1; }
+
+public static class MoleculeCatalog
+{
+    [Serializable] class Data { public MoleculeDefinition[] molecules; }
+    static MoleculeDefinition[] entries;
+    public static MoleculeDefinition[] All()
+    {
+        if (entries != null) return entries;
+        var file = Resources.Load<TextAsset>("molecule");
+        entries = file ? JsonUtility.FromJson<Data>(file.text)?.molecules : null;
+        return entries ??= Array.Empty<MoleculeDefinition>();
+    }
+    public static MoleculeDefinition Find(string id)
+    {
+        if (id == null || !id.StartsWith("mol~", StringComparison.Ordinal)) return null;
+        return Array.Find(All(), m => m.id == id.Substring(4));
+    }
+}
+```
+
 ### "Assets/Catalog/ParticleCatalog.cs"
 
 ```csharp
@@ -544,6 +591,14 @@ public static class ParticleCatalog
 
     public static ParticleDef Find(string id)
     {
+        var molecule = MoleculeCatalog.Find(id);
+        if (molecule?.atoms != null && molecule.atoms.Length > 0)
+        {
+            var first = AtomCatalog.Find(molecule.atoms[0].atom);
+            if (first == null) return null;
+            return new ParticleDef { id = id, atomId = first.id, label = molecule.formula,
+                family = "molecule", mass = first.mass, charge = 0f, displayDiameter = first.radius * 2f };
+        }
         if (id != null && id.StartsWith("species~", StringComparison.Ordinal))
             return IonSpeciesCatalog.FindParticle(id);
         all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("particles").text).particles;
@@ -3402,24 +3457,38 @@ public class DragDrop : MonoBehaviour
                 ? a.Molecule.Atoms.Cast<Particle>().ToList()
                 : new List<Particle> { particle };
             float mass = 0f;
-            Vector3 com = Vector3.zero, vcm = Vector3.zero;
+            Vector3 com = Vector3.zero;
             foreach (var p in group)
             {
                 mass += p.Mass;
                 com += p.Position * p.Mass;
-                vcm += p.Velocity * p.Mass;
             }
             if (mass <= 0f) continue;
             com /= mass;
-            vcm /= mass;
             // Dời cả phân tử theo khối tâm, giữ độ dài và dao động bên trong.
             foreach (var p in group)
             {
                 p.Position += (com - center) * (ratio - 1f);
-                p.Velocity += vcm * (1f / ratio - 1f);
                 p.Trail.Clear();
                 done.Add(p);
             }
+            // Giữ cả nhóm trong buồng mới mà không ép ngắn liên kết.
+            Vector3 half = chamber.Size * (0.5f * ratio);
+            Vector3 correction = Vector3.zero;
+            for (int k = 0; k < 3; k++)
+            {
+                float low = float.PositiveInfinity, high = float.NegativeInfinity;
+                foreach (var p in group)
+                {
+                    float radius = p.Diameter * 0.5f;
+                    low = Mathf.Min(low, p.Position[k] - radius);
+                    high = Mathf.Max(high, p.Position[k] + radius);
+                }
+                float min = center[k] - half[k] - low;
+                float max = center[k] + half[k] - high;
+                correction[k] = min <= max ? Mathf.Clamp(0f, min, max) : (min + max) * 0.5f;
+            }
+            foreach (var p in group) p.Position += correction;
         }
 
         chamber.SetScale(newScale);
@@ -3606,6 +3675,24 @@ public class DragDrop : MonoBehaviour
     
     public void Spawn(string id, Vector3 position, Vector3 velocity, float? chargeOverride = null)
     {
+        var molecule = MoleculeCatalog.Find(id);
+        if (molecule != null)
+        {
+            var atoms = new List<Atom>();
+            foreach (var site in molecule.atoms)
+                if (site == null || AtomCatalog.Find(site.atom) == null) return;
+            foreach (var site in molecule.atoms)
+            {
+                int before = Particles.Count;
+                Spawn(site.atom, position + site.Position, velocity);
+                if (Particles.Count == before || Particles[Particles.Count - 1] is not Atom atom) return;
+                atoms.Add(atom);
+            }
+            foreach (var bond in molecule.bonds)
+                if (bond.a >= 0 && bond.b >= 0 && bond.a < atoms.Count && bond.b < atoms.Count && bond.a != bond.b)
+                    new Molecule(atoms[bond.a], atoms[bond.b], Mathf.Clamp(bond.order, 1, 3));
+            return;
+        }
         var def = ParticleCatalog.Find(id);
         if (def == null) return;
 
@@ -4825,6 +4912,103 @@ public class ParticleSimulation : MonoBehaviour
         Put("Nitrogen", -0.55f, 0f); Put("Nitrogen", 0.55f, 0f);   // N≡N
         Put("Carbon", 0f, -8f);                                    // CO2
         Put("Oxygen", -1.21f, -8f);  Put("Oxygen", 1.21f, -8f);
+    }
+
+    [SerializeField, Min(1f)] float reactionTestSeconds = 5f;
+    readonly List<Particle> reactionTestParticles = new();
+    Coroutine reactionSuite;
+
+    [ContextMenu("Reaction tests/Run suite")]
+    void RunReactionSuite()
+    {
+        if (!Application.isPlaying || !particles || !chamber) return;
+        StopReactionSuite();
+        reactionSuite = StartCoroutine(ReactionSuite());
+    }
+
+    [ContextMenu("Reaction tests/Stop and remove test particles")]
+    void StopReactionSuite()
+    {
+        if (reactionSuite != null) StopCoroutine(reactionSuite);
+        reactionSuite = null;
+        ClearReactionTest();
+    }
+
+    void ClearReactionTest()
+    {
+        if (particles)
+            for (int i = particles.Views.Count - 1; i >= 0; i--)
+                if (reactionTestParticles.Contains(particles.Views[i].Model))
+                    particles.Remove(particles.Views[i]);
+        reactionTestParticles.Clear();
+    }
+
+    // Mỗi trường hợp bắt đầu từ các nguyên tử rời, gần khoảng cách liên kết.
+    // Kết quả ghi nhận cấu trúc quan sát được sau thời gian thực đã chọn.
+    System.Collections.IEnumerator ReactionSuite()
+    {
+        var cases = new List<(string name, string[] ids, Vector3[] positions, int orderSum, bool ionic)>
+        {
+            ("H2", new[]{"Hydrogen", "Hydrogen"},
+                new[]{Vector3.left * 0.37f, Vector3.right * 0.37f}, 1, false),
+            ("O2", new[]{"Oxygen", "Oxygen"},
+                new[]{Vector3.left * 0.605f, Vector3.right * 0.605f}, 2, false),
+            ("N2", new[]{"Nitrogen", "Nitrogen"},
+                new[]{Vector3.left * 0.55f, Vector3.right * 0.55f}, 3, false),
+            ("H2O", new[]{"Oxygen", "Hydrogen", "Hydrogen"},
+                new[]{Vector3.zero, Vector3.right * 0.96f,
+                    new Vector3(-0.25f, 0.927f, 0f)}, 2, false),
+            ("CO2", new[]{"Carbon", "Oxygen", "Oxygen"},
+                new[]{Vector3.zero, Vector3.right * 1.21f, Vector3.left * 1.21f}, 4, false),
+            ("CH4", new[]{"Carbon", "Hydrogen", "Hydrogen", "Hydrogen", "Hydrogen"},
+                new[]{Vector3.zero, new Vector3(1,1,1).normalized * 1.09f,
+                    new Vector3(1,-1,-1).normalized * 1.09f,
+                    new Vector3(-1,1,-1).normalized * 1.09f,
+                    new Vector3(-1,-1,1).normalized * 1.09f}, 4, false),
+            ("C2H4", new[]{"Carbon", "Carbon", "Hydrogen", "Hydrogen", "Hydrogen", "Hydrogen"},
+                new[]{Vector3.left * 0.67f, Vector3.right * 0.67f,
+                    new Vector3(-1.25f,0.92f,0), new Vector3(-1.25f,-0.92f,0),
+                    new Vector3(1.25f,0.92f,0), new Vector3(1.25f,-0.92f,0)}, 6, false),
+            ("NaCl", new[]{"Sodium", "Chlorine"},
+                new[]{Vector3.left * 1.75f, Vector3.right * 1.75f}, 0, true)
+        };
+        int matched = 0;
+        foreach (var test in cases)
+        {
+            ClearReactionTest();
+            Vector3 center = chamber.transform.position;
+            for (int i = 0; i < test.ids.Length; i++)
+            {
+                int before = particles.Particles.Count;
+                particles.Spawn(test.ids[i], center + test.positions[i], Vector3.zero);
+                if (particles.Particles.Count > before)
+                    reactionTestParticles.Add(particles.Particles[particles.Particles.Count - 1]);
+            }
+            Debug.Log($"Reaction test started: {test.name}", this);
+            yield return new WaitForSecondsRealtime(reactionTestSeconds);
+            int orders = 0, charged = 0;
+            float totalCharge = 0f;
+            bool connected = reactionTestParticles.Count == test.ids.Length;
+            Molecule group = null;
+            foreach (var p in reactionTestParticles)
+            {
+                if (p.Charge != 0f) charged++;
+                totalCharge += p.Charge;
+                if (p is not Atom a) { connected = false; continue; }
+                orders += a.UsedValence;
+                if (group == null) group = a.Molecule;
+                if (a.Molecule == null || a.Molecule != group) connected = false;
+            }
+            orders /= 2;
+            bool expected = test.ionic
+                ? reactionTestParticles.Count == test.ids.Length && charged == test.ids.Length && Mathf.Abs(totalCharge) < 0.01f
+                : connected && orders == test.orderSum;
+            if (expected) matched++;
+            Debug.Log($"Reaction {test.name}: {(expected ? "MATCH" : "OBSERVE")}, bond orders={orders}, connected={connected}, charged={charged}", this);
+        }
+        ClearReactionTest();
+        reactionSuite = null;
+        Debug.Log($"Reaction suite finished: {matched}/{cases.Count} matched.", this);
     }
 }
 ```
@@ -6704,6 +6888,7 @@ public class CreativeBar : MonoBehaviour
         LoadAtoms();
         LoadSpecies(false, cationCards);
         LoadSpecies(true, anionCards);
+        LoadMolecules();
 
         foreach (var tab in new[] { "Particles", "Atom", "Cation", "Anion", "Molecule", "Saved" })
         {
@@ -6736,6 +6921,21 @@ public class CreativeBar : MonoBehaviour
         {
             if (p.family == "atom") continue;
             particleCards.Add(CreateCard(new VisualElement { name = p.id + "-slot" }, p.label, p.image));
+        }
+    }
+
+    readonly List<VisualElement> moleculeCards = new();
+
+    private void LoadMolecules()
+    {
+        moleculeCards.Clear();
+        foreach (var molecule in MoleculeCatalog.All())
+        {
+            var card = CreateCard(new VisualElement { name = "mol~" + molecule.id + "-slot" },
+                molecule.formula, null);
+            var icon = card.Q<VisualElement>(className: "icon");
+            if (icon != null) AddText(icon, molecule.formula, "title");
+            moleculeCards.Add(card);
         }
     }
 
@@ -6790,7 +6990,8 @@ public class CreativeBar : MonoBehaviour
         List<VisualElement> source = activeTab == "Particles" ? particleCards
             : activeTab == "Atom" ? atomCards
             : activeTab == "Cation" ? cationCards
-            : activeTab == "Anion" ? anionCards : null;
+            : activeTab == "Anion" ? anionCards
+            : activeTab == "Molecule" ? moleculeCards : null;
         if (source == null)
         {
             count.text = "EMPTY";

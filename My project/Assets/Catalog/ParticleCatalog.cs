@@ -20,6 +20,14 @@ public static class ParticleCatalog
 
     public static ParticleDef Find(string id)
     {
+        var molecule = MoleculeCatalog.Find(id);
+        if (molecule?.atoms != null && molecule.atoms.Length > 0)
+        {
+            var first = AtomCatalog.Find(molecule.atoms[0].atom);
+            if (first == null) return null;
+            return new ParticleDef { id = id, atomId = first.id, label = molecule.formula,
+                family = "molecule", mass = first.mass, charge = 0f, displayDiameter = first.radius * 2f };
+        }
         if (id != null && id.StartsWith("species~", StringComparison.Ordinal))
             return IonSpeciesCatalog.FindParticle(id);
         all ??= JsonUtility.FromJson<List>(Resources.Load<TextAsset>("particles").text).particles;

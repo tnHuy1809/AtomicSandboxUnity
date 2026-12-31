@@ -106,24 +106,38 @@ public class DragDrop : MonoBehaviour
                 ? a.Molecule.Atoms.Cast<Particle>().ToList()
                 : new List<Particle> { particle };
             float mass = 0f;
-            Vector3 com = Vector3.zero, vcm = Vector3.zero;
+            Vector3 com = Vector3.zero;
             foreach (var p in group)
             {
                 mass += p.Mass;
                 com += p.Position * p.Mass;
-                vcm += p.Velocity * p.Mass;
             }
             if (mass <= 0f) continue;
             com /= mass;
-            vcm /= mass;
             // Dời cả phân tử theo khối tâm, giữ độ dài và dao động bên trong.
             foreach (var p in group)
             {
                 p.Position += (com - center) * (ratio - 1f);
-                p.Velocity += vcm * (1f / ratio - 1f);
                 p.Trail.Clear();
                 done.Add(p);
             }
+            // Giữ cả nhóm trong buồng mới mà không ép ngắn liên kết.
+            Vector3 half = chamber.Size * (0.5f * ratio);
+            Vector3 correction = Vector3.zero;
+            for (int k = 0; k < 3; k++)
+            {
+                float low = float.PositiveInfinity, high = float.NegativeInfinity;
+                foreach (var p in group)
+                {
+                    float radius = p.Diameter * 0.5f;
+                    low = Mathf.Min(low, p.Position[k] - radius);
+                    high = Mathf.Max(high, p.Position[k] + radius);
+                }
+                float min = center[k] - half[k] - low;
+                float max = center[k] + half[k] - high;
+                correction[k] = min <= max ? Mathf.Clamp(0f, min, max) : (min + max) * 0.5f;
+            }
+            foreach (var p in group) p.Position += correction;
         }
 
         chamber.SetScale(newScale);
@@ -310,6 +324,24 @@ public class DragDrop : MonoBehaviour
     
     public void Spawn(string id, Vector3 position, Vector3 velocity, float? chargeOverride = null)
     {
+        var molecule = MoleculeCatalog.Find(id);
+        if (molecule != null)
+        {
+            var atoms = new List<Atom>();
+            foreach (var site in molecule.atoms)
+                if (site == null || AtomCatalog.Find(site.atom) == null) return;
+            foreach (var site in molecule.atoms)
+            {
+                int before = Particles.Count;
+                Spawn(site.atom, position + site.Position, velocity);
+                if (Particles.Count == before || Particles[Particles.Count - 1] is not Atom atom) return;
+                atoms.Add(atom);
+            }
+            foreach (var bond in molecule.bonds)
+                if (bond.a >= 0 && bond.b >= 0 && bond.a < atoms.Count && bond.b < atoms.Count && bond.a != bond.b)
+                    new Molecule(atoms[bond.a], atoms[bond.b], Mathf.Clamp(bond.order, 1, 3));
+            return;
+        }
         var def = ParticleCatalog.Find(id);
         if (def == null) return;
 

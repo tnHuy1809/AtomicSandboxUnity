@@ -1,0 +1,403 @@
+{
+  "molecules": [
+    {
+      "id": "H2",
+      "formula": "H₂",
+      "atoms": [
+        {
+          "atom": "Hydrogen",
+          "x": -0.3705,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Hydrogen",
+          "x": 0.3705,
+          "y": 0,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 1
+        }
+      ]
+    },
+    {
+      "id": "N2",
+      "formula": "N₂",
+      "atoms": [
+        {
+          "atom": "Nitrogen",
+          "x": -0.55,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Nitrogen",
+          "x": 0.55,
+          "y": 0,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "O2",
+      "formula": "O₂",
+      "atoms": [
+        {
+          "atom": "Oxygen",
+          "x": -0.605,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Oxygen",
+          "x": 0.605,
+          "y": 0,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 2
+        }
+      ]
+    },
+    {
+      "id": "F2",
+      "formula": "F₂",
+      "atoms": [
+        {
+          "atom": "Fluorine",
+          "x": -0.71,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Fluorine",
+          "x": 0.71,
+          "y": 0,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 1
+        }
+      ]
+    },
+    {
+      "id": "Cl2",
+      "formula": "Cl₂",
+      "atoms": [
+        {
+          "atom": "Chlorine",
+          "x": -0.995,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Chlorine",
+          "x": 0.995,
+          "y": 0,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 1
+        }
+      ]
+    },
+    {
+      "id": "H2O",
+      "formula": "H₂O",
+      "atoms": [
+        {
+          "atom": "Oxygen",
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Hydrogen",
+          "x": 0.7586,
+          "y": 0.586,
+          "z": 0
+        },
+        {
+          "atom": "Hydrogen",
+          "x": -0.7586,
+          "y": 0.586,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 1
+        },
+        {
+          "a": 0,
+          "b": 2,
+          "order": 1
+        }
+      ]
+    },
+    {
+      "id": "CO2",
+      "formula": "CO₂",
+      "atoms": [
+        {
+          "atom": "Carbon",
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Oxygen",
+          "x": -1.16,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Oxygen",
+          "x": 1.16,
+          "y": 0,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 2
+        },
+        {
+          "a": 0,
+          "b": 2,
+          "order": 2
+        }
+      ]
+    },
+    {
+      "id": "CH4",
+      "formula": "CH₄",
+      "atoms": [
+        {
+          "atom": "Carbon",
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Hydrogen",
+          "x": 0.6293,
+          "y": 0.6293,
+          "z": 0.6293
+        },
+        {
+          "atom": "Hydrogen",
+          "x": 0.6293,
+          "y": -0.6293,
+          "z": -0.6293
+        },
+        {
+          "atom": "Hydrogen",
+          "x": -0.6293,
+          "y": 0.6293,
+          "z": -0.6293
+        },
+        {
+          "atom": "Hydrogen",
+          "x": -0.6293,
+          "y": -0.6293,
+          "z": 0.6293
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 1
+        },
+        {
+          "a": 0,
+          "b": 2,
+          "order": 1
+        },
+        {
+          "a": 0,
+          "b": 3,
+          "order": 1
+        },
+        {
+          "a": 0,
+          "b": 4,
+          "order": 1
+        }
+      ]
+    },
+    {
+      "id": "NH3",
+      "formula": "NH₃",
+      "atoms": [
+        {
+          "atom": "Nitrogen",
+          "x": 0,
+          "y": 0,
+          "z": 0.38
+        },
+        {
+          "atom": "Hydrogen",
+          "x": 0.94,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Hydrogen",
+          "x": -0.47,
+          "y": 0.8141,
+          "z": 0
+        },
+        {
+          "atom": "Hydrogen",
+          "x": -0.47,
+          "y": -0.8141,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 1
+        },
+        {
+          "a": 0,
+          "b": 2,
+          "order": 1
+        },
+        {
+          "a": 0,
+          "b": 3,
+          "order": 1
+        }
+      ]
+    },
+    {
+      "id": "CO",
+      "formula": "CO",
+      "atoms": [
+        {
+          "atom": "Carbon",
+          "x": -0.56,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Oxygen",
+          "x": 0.56,
+          "y": 0,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 3
+        }
+      ]
+    },
+    {
+      "id": "SO2",
+      "formula": "SO₂",
+      "atoms": [
+        {
+          "atom": "Sulfur",
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Oxygen",
+          "x": -1.24,
+          "y": 0.72,
+          "z": 0
+        },
+        {
+          "atom": "Oxygen",
+          "x": 1.24,
+          "y": 0.72,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 2
+        },
+        {
+          "a": 0,
+          "b": 2,
+          "order": 2
+        }
+      ]
+    },
+    {
+      "id": "O3",
+      "formula": "O₃",
+      "atoms": [
+        {
+          "atom": "Oxygen",
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        {
+          "atom": "Oxygen",
+          "x": -1.1,
+          "y": 0.72,
+          "z": 0
+        },
+        {
+          "atom": "Oxygen",
+          "x": 1.1,
+          "y": 0.72,
+          "z": 0
+        }
+      ],
+      "bonds": [
+        {
+          "a": 0,
+          "b": 1,
+          "order": 2
+        },
+        {
+          "a": 0,
+          "b": 2,
+          "order": 1
+        }
+      ]
+    }
+  ]
+}
