@@ -89,7 +89,10 @@ public static class MolecularForces
     {
         if (a.Orders.TryGetValue(b, out int order)) return order;
         if (a.Charge != 0f && b.Charge != 0f) return 0; // Không tạo liên kết giữa hai ion.
-        if (a.Molecule != null && a.Molecule == b.Molecule) return 0;
+        // Hai nguyên tử chưa nối trong cùng phân tử vẫn có thể đóng vòng.
+        // Khi đóng vòng, tạo liên kết đơn trước nếu cả hai còn hóa trị.
+        if (a.Molecule != null && a.Molecule == b.Molecule)
+            return Mathf.Min(1, Mathf.Min(a.FreeToward(b), b.FreeToward(a)));
         return Mathf.Min(3, Mathf.Min(a.FreeToward(b), b.FreeToward(a)));
     }
 

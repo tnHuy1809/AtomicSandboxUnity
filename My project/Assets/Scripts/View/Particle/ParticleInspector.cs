@@ -65,7 +65,8 @@ public class ParticleInspector : MonoBehaviour
 
         Particle particle = view.Model;
         panel.style.display = DisplayStyle.Flex;
-        title.text = view.DisplayName;
+        title.text = particle is Atom atom && atom.Molecule != null
+            ? atom.Molecule.Formula : view.DisplayName;
         mass.text = $"Khối lượng: {particle.Mass:0.########} u";
         charge.text = $"Điện tích: {particle.Charge:0} e";
         diameter.text = $"Đường kính quy ước: {particle.Diameter:0.0} Å";

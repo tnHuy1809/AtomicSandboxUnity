@@ -9,6 +9,7 @@ public class Atom : Particle
     public readonly Dictionary<Atom, int> Orders = new();   // bậc của từng liên kết
     public readonly HashSet<Atom> CooledNeighbors = new();
     public Vector3[] LonePairs;
+    public bool TetrahedralSeeded;
     public Atom Partner => Neighbors.Count > 0 ? Neighbors[0] : null;
     public bool BondStable;
 

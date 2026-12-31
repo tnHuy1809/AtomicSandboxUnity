@@ -17,6 +17,10 @@ public class AtomSceneSwitch : MonoBehaviour
     public static string AtomId { get; private set; }
     public static float AtomCharge { get; private set; }
     public static bool AtomMetastable { get; private set; }
+    public static bool ViewMolecule { get; private set; }
+    public static string MoleculeFormula { get; private set; }
+    public static List<(AtomDef def, Vector3 position, float charge)> MoleculeAtoms { get; private set; }
+    public static List<(int a, int b, int order)> MoleculeBonds { get; private set; }
 
     public struct AtomRealSettings
     {
@@ -66,17 +70,40 @@ public class AtomSceneSwitch : MonoBehaviour
     {
         var keys = Keyboard.current;
         if (keys == null) return;
-        if (!keys.digit1Key.wasPressedThisFrame && !keys.numpad1Key.wasPressedThisFrame) return;
+        bool moleculeKey = keys.digit1Key.wasPressedThisFrame || keys.numpad1Key.wasPressedThisFrame;
+        bool atomKey = keys.digit2Key.wasPressedThisFrame || keys.numpad2Key.wasPressedThisFrame;
+        if (!moleculeKey && !atomKey) return;
 
         ParticleView view = selector ? selector.Selected : null;
         string atomId = view ? ParticleCatalog.Find(view.Model.Id)?.atomId : null;
-        Debug.Log($"Phím 1: typing={ParametersPanel.Typing}, selected={(view ? view.Model.Id : "null")}, atomId={atomId}");
+        Debug.Log($"View {(moleculeKey ? "molecule" : "atom")}: typing={ParametersPanel.Typing}, selected={(view ? view.Model.Id : "null")}, atomId={atomId}");
 
         if (ParametersPanel.Typing || string.IsNullOrEmpty(atomId)) return;
 
         AtomId = atomId;
         AtomCharge = view.Model.Charge;
         AtomMetastable = view.Model.IsMetastableAnion;
+        ViewMolecule = moleculeKey;
+        MoleculeAtoms = null;
+        MoleculeBonds = null;
+        MoleculeFormula = null;
+        if (ViewMolecule && view.Model is Atom selectedAtom && selectedAtom.Molecule != null)
+        {
+            MoleculeFormula = selectedAtom.Molecule.Formula;
+            var members = new List<Atom>(selectedAtom.Molecule.Atoms);
+            Vector3 center = Vector3.zero;
+            foreach (var a in members) center += a.Position;
+            center /= members.Count;
+            MoleculeAtoms = new();
+            MoleculeBonds = new();
+            foreach (var a in members) MoleculeAtoms.Add((a.Def, a.Position - center, a.Charge));
+            for (int i = 0; i < members.Count; i++)
+                foreach (var n in members[i].Neighbors)
+                {
+                    int j = members.IndexOf(n);
+                    if (j > i) MoleculeBonds.Add((i, j, Molecule.BondOrder(members[i], n)));
+                }
+        }
         var panel = FindFirstObjectByType<ParametersPanel>();
         if (panel) panel.SaveForSceneSwitch();
         else Debug.LogWarning("Could not save sandbox parameter settings.", this);

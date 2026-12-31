@@ -74,6 +74,12 @@ public class AtomRealView : MonoBehaviour
 
     void Start()
     {
+        if (AtomSceneSwitch.ViewMolecule && AtomSceneSwitch.MoleculeAtoms != null && AtomSceneSwitch.MoleculeAtoms.Count > 1)
+        {
+            gameObject.AddComponent<MoleculeRealView>();
+            enabled = false;
+            return;
+        }
 
         elementId = AtomSceneSwitch.AtomId ?? elementId;
         atom = AtomCatalog.Find(elementId);

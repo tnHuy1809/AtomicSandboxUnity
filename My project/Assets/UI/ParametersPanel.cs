@@ -39,6 +39,7 @@ public class ParametersPanel : MonoBehaviour
     public float LaunchVelocity { get; private set; } = 20f; // Å/fs
     public float ChamberScale { get; private set; } = 1f;
     public static bool ShowBonds { get; private set; }
+    public float MoleculeStability { get; private set; } = 0.1f;
     public static bool SimpleAtoms { get; private set; } = true;
     public static bool ShowChamberEdges { get; private set; } = true;
     public bool Running { get; private set; } = true;
@@ -47,7 +48,7 @@ public class ParametersPanel : MonoBehaviour
     // Chỉ giữ trạng thái khi chuyển scene sang AtomReal.
     struct SceneSettings
     {
-        public float speed, wallLoss, velocity, wavelength, scale, temperature;
+        public float speed, wallLoss, velocity, wavelength, scale, temperature, stability;
         public double elapsed;
         public bool running, launch, field, box, xy, xz, yz, trail, chamberEdges, simpleAtoms;
     }
@@ -63,7 +64,8 @@ public class ParametersPanel : MonoBehaviour
             wavelength = PhotonWavelength, scale = ChamberScale, temperature = Temperature,
             elapsed = elapsedFs, running = Running, launch = LaunchMode,
             field = fieldOn, box = boxOn, xy = showXY, xz = showXZ, yz = showYZ,
-            trail = ParticleView.ShowTrail, chamberEdges = ShowChamberEdges, simpleAtoms = SimpleAtoms
+            trail = ParticleView.ShowTrail, chamberEdges = ShowChamberEdges, simpleAtoms = SimpleAtoms,
+            stability = MoleculeStability
         };
     }
 
@@ -102,6 +104,7 @@ public class ParametersPanel : MonoBehaviour
             boxOn = settings.box;
             ShowChamberEdges = settings.chamberEdges;
             SimpleAtoms = settings.simpleAtoms;
+            MoleculeStability = settings.stability;
             showXY = settings.xy;
             showXZ = settings.xz;
             showYZ = settings.yz;
@@ -338,6 +341,8 @@ public class ParametersPanel : MonoBehaviour
         var bondToggle = new Toggle("Show bonds") { value = ShowBonds };
         bondSection.Add(bondToggle);
         bondToggle.RegisterValueChangedCallback(e => ShowBonds = e.newValue);
+        Control(bondSection, "Molecule stability", "1/fs", 0f, 2f, MoleculeStability,
+            v => MoleculeStability = v, decimals: 2);
 
         var gridSection = Section(scroll, "CHAMBER GRID");
         var edgeToggle = new Toggle("Show chamber edges") { value = ShowChamberEdges };

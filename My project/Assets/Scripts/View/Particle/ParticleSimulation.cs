@@ -248,6 +248,52 @@ public class ParticleSimulation : MonoBehaviour
                 radiation.Apply(dt);
         }
         CoolIons(total);
+        StabilizeMolecules(total);
+    }
+
+    // Giảm vận tốc dao động bên trong, giữ vận tốc khối tâm và quay gần đúng.
+    void StabilizeMolecules(float dt)
+    {
+        float rate = panel.MoleculeStability;
+        if (rate <= 0f || ParticleSelector.IsDragging) return;
+        float factor = Mathf.Exp(-rate * dt);
+        var seen = new HashSet<Molecule>();
+        foreach (var p in particles.Particles)
+        {
+            if (p is not Atom a || a.Molecule == null || !seen.Add(a.Molecule)) continue;
+            var atoms = a.Molecule.Atoms;
+            float mass = 0f;
+            Vector3 center = Vector3.zero, velocity = Vector3.zero;
+            foreach (var n in atoms)
+            {
+                mass += n.Mass;
+                center += n.Position * n.Mass;
+                velocity += n.Velocity * n.Mass;
+            }
+            if (mass <= 0f) continue;
+            center /= mass;
+            velocity /= mass;
+            Matrix4x4 inertia = Matrix4x4.zero;
+            inertia.m33 = 1f;
+            Vector3 angular = Vector3.zero;
+            foreach (var n in atoms)
+            {
+                Vector3 r = n.Position - center;
+                angular += n.Mass * Vector3.Cross(r, n.Velocity - velocity);
+                for (int i = 0; i < 3; i++)
+                    for (int j = 0; j < 3; j++)
+                        inertia[i, j] += n.Mass * ((i == j ? r.sqrMagnitude : 0f) - r[i] * r[j]);
+            }
+            // Điều chuẩn nhỏ cho phân tử thẳng, có mômen quán tính bằng 0 quanh trục.
+            float epsilon = Mathf.Max(1e-8f, mass * 1e-7f);
+            for (int i = 0; i < 3; i++) inertia[i, i] += epsilon;
+            Vector3 omega = inertia.inverse.MultiplyVector(angular);
+            foreach (var n in atoms)
+            {
+                Vector3 rigid = velocity + Vector3.Cross(omega, n.Position - center);
+                n.Velocity = rigid + (n.Velocity - rigid) * factor;
+            }
+        }
     }
 
     // Leapfrog: drift nửa bước → tính lực → kick → drift nửa bước
@@ -269,6 +315,8 @@ public class ParticleSimulation : MonoBehaviour
                 if (!sameMol && a is Atom ionA && b is Atom ionB)
                     f += MolecularForces.IonicCoreForce(ionA, ionB);
                 float released = MolecularForces.Apply(a, b, radiationOn);
+                if (a is Atom carbonA && b is Atom carbonB)
+                    BondAngles.ApplyTorsion(carbonA, carbonB);
                 if (released > 0f) radiation.EmitBondPhoton((a.Position + b.Position) * 0.5f, released);
                 a.AddForce(f);
                 b.AddForce(-f);   // định luật III Newton

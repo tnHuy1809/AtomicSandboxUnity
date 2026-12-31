@@ -11,6 +11,36 @@ public static class BondAngles
 
     static readonly Dictionary<(int bonds, int lone), float> minima = new();
 
+    // Mỗi bộ H–C=C–H đóng góp thế năng xoắn. Tổng bốn bộ có V = 4 eV.
+    public static void ApplyTorsion(Atom a, Atom b)
+    {
+        if (a.Def.protons != 6 || b.Def.protons != 6 ||
+            Molecule.BondOrder(a, b) != 2 || a.Neighbors.Count != 3 || b.Neighbors.Count != 3) return;
+        foreach (var i in a.Neighbors)
+        {
+            if (i.Def.protons != 1) continue;
+            foreach (var l in b.Neighbors)
+                if (l.Def.protons == 1) Torsion(i, a, b, l, 1f);
+        }
+    }
+
+    static void Torsion(Atom i, Atom j, Atom k, Atom l, float v)
+    {
+        Vector3 f = i.Position - j.Position, g = j.Position - k.Position, h = l.Position - k.Position;
+        Vector3 a = Vector3.Cross(f, g), b = Vector3.Cross(h, g);
+        float a2 = a.sqrMagnitude, b2 = b.sqrMagnitude, length = g.magnitude;
+        if (a2 < 1e-6f || b2 < 1e-6f || length < 1e-6f) return;
+        float phi = Mathf.Atan2(Vector3.Dot(Vector3.Cross(b, a), g) / length, Vector3.Dot(a, b));
+        float derivative = v * Mathf.Sin(2f * phi) / EvPerUnit;
+        Vector3 di = -length / a2 * a, dl = length / b2 * b;
+        Vector3 s = Vector3.Dot(f, g) / (a2 * length) * a
+                  - Vector3.Dot(h, g) / (b2 * length) * b;
+        i.AddForce(-derivative * di);
+        l.AddForce(-derivative * dl);
+        j.AddForce(-derivative * (-di + s));
+        k.AddForce(-derivative * (-dl - s));
+    }
+
     static int LoneCount(Atom a) => a.Def.protons <= 2 ? 0
         : Mathf.Max(0, (a.Def.outerElectrons - Mathf.RoundToInt(a.Charge) - a.UsedValence) / 2);
 
@@ -20,6 +50,50 @@ public static class BondAngles
     public static void Apply(Atom center)
     {
         int bonds = center.Neighbors.Count;
+        if (bonds != 4) center.TetrahedralSeeded = false;
+        // Bốn liên kết trong một mặt phẳng có thể giữ nguyên mặt phẳng mãi.
+        // Nhiễu nhỏ theo pháp tuyến cho phép cấu hình tứ diện hình thành.
+        if (bonds == 4 && center.UsedValence == 4 && LoneCount(center) == 0 && !center.TetrahedralSeeded)
+        {
+            center.TetrahedralSeeded = true;
+            Vector3 origin = center.Position;
+            Vector3 normal = Vector3.Cross(center.Neighbors[0].Position - origin,
+                                            center.Neighbors[1].Position - origin);
+            if (normal.sqrMagnitude < 1e-6f)
+                normal = Vector3.Cross(center.Neighbors[0].Position - origin,
+                                       center.Neighbors[2].Position - origin);
+            if (normal.sqrMagnitude > 1e-6f)
+            {
+                normal.Normalize();
+                bool planar = true;
+                foreach (var n in center.Neighbors)
+                    if (Mathf.Abs(Vector3.Dot((n.Position - origin).normalized, normal)) > 0.001f)
+                        planar = false;
+                if (planar)
+                {
+                    var order = new List<Atom>(center.Neighbors);
+                    Vector3 tangent = Vector3.Cross(normal, center.Neighbors[0].Position - origin).normalized;
+                    Vector3 radial = Vector3.Cross(tangent, normal);
+                    order.Sort((a, b) => Mathf.Atan2(Vector3.Dot(a.Position - origin, tangent), Vector3.Dot(a.Position - origin, radial))
+                        .CompareTo(Mathf.Atan2(Vector3.Dot(b.Position - origin, tangent), Vector3.Dot(b.Position - origin, radial))));
+                    Vector3 shift = Vector3.zero;
+                    float mass = center.Mass;
+                    for (int i = 0; i < 4; i++)
+                    {
+                        Vector3 delta = normal * (i % 2 == 0 ? 0.02f : -0.02f);
+                        order[i].Position += delta;
+                        shift += delta * order[i].Mass;
+                        mass += order[i].Mass;
+                    }
+                    if (mass > 0f)
+                    {
+                        shift /= mass;
+                        center.Position -= shift;
+                        foreach (var n in order) n.Position -= shift;
+                    }
+                }
+            }
+        }
         if (bonds < 2) return;
         Vector3[] u = Domains(center);
 

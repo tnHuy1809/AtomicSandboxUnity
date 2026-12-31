@@ -222,9 +222,24 @@ public class ParticleSelector : MonoBehaviour
         label.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
         if (!visible) return;
 
+        Vector3 position = view.transform.position;
+        string text = view.DisplayName;
+        if (view.Model is Atom atom && atom.Molecule != null)
+        {
+            var molecule = atom.Molecule;
+            if (molecule.Atoms[0] != atom)
+            {
+                label.style.display = DisplayStyle.None;
+                return;
+            }
+            position = Vector3.zero;
+            foreach (var member in molecule.Atoms) position += member.Position;
+            position /= molecule.Atoms.Count;
+            text = molecule.Formula;
+        }
         Vector2 p = root.WorldToLocal(RuntimePanelUtils.CameraTransformWorldToPanel(
-            root.panel, view.transform.position, cam));
-        label.text = view.DisplayName;
+            root.panel, position, cam));
+        label.text = text;
         label.style.left = p.x + 12f;
         label.style.top = p.y - 9f;
     }
