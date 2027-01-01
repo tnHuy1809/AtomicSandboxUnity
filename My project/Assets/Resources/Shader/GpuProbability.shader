@@ -27,9 +27,12 @@ Shader "Atom/GpuProbability"
             struct Vary { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 col : COLOR; };
             Vary vert(uint id : SV_VertexID)
             {
-                uint point = id / 6;
-                uint cycle = (uint)floor(_Clock * _Rate + (hash(point) % 1024u) / 1024.0);
-                uint index = hash(point ^ hash(cycle + 1u)) % (uint)max(_Count, 1);
+                uint pointIndex = id / 6;
+                float offset = (hash(pointIndex) & 65535u) / 65536.0;
+                float speed = lerp(0.75, 1.25, (hash(pointIndex + 193u) & 65535u) / 65536.0);
+                float clock = _Clock * _Rate * speed + offset;
+                uint cycle = (uint)floor(clock);
+                uint index = hash(pointIndex ^ hash(cycle + 1u)) % (uint)max(_Count, 1);
                 Sample s = _Samples[index];
                 float2 corners[6] = { float2(-1,-1), float2(-1,1), float2(1,1),
                                       float2(-1,-1), float2(1,1), float2(1,-1) };
@@ -41,10 +44,12 @@ Shader "Atom/GpuProbability"
                 Vary o;
                 o.pos = clip;
                 o.uv = uv;
-                float life = frac(_Clock * _Rate + (hash(point) % 1024u) / 1024.0);
+                // Mỗi chấm sáng lên, mờ dần rồi đổi vị trí trong chu kỳ tiếp theo.
+                float life = frac(clock);
+                float pulse = sin(3.14159265 * saturate(life / 0.7));
                 o.col = s.color;
                 if (_Phase > 0.5) o.col.rgb = s.position.w > 0.5 ? float3(1,.3,.3) : float3(.3,.5,1);
-                o.col.a *= sin(3.14159265 * life) * _Brightness;
+                o.col.a *= max(0.0, pulse) * _Brightness;
                 if (_Slice > 0.5 && abs(world.z) > 0.05 * length(_LocalToWorld[0].xyz)) o.col.a = 0;
                 return o;
             }
