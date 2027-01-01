@@ -24,6 +24,9 @@ public class BoxFieldView : MonoBehaviour
     MeshRenderer meshRenderer;
     Material material;
     Camera fieldCamera;
+    GraphicsBuffer chargeBuffer;
+    Vector4[] chargeData = System.Array.Empty<Vector4>();
+    bool gpuField;
 
     void Awake()
     {
@@ -31,7 +34,9 @@ public class BoxFieldView : MonoBehaviour
         mesh.MarkDynamic();
         GetComponent<MeshFilter>().sharedMesh = mesh;
         meshRenderer = GetComponent<MeshRenderer>();
-        material = new Material(Shader.Find("Sprites/Default"));
+        var shader = Resources.Load<Shader>("Shader/GpuBoxField");
+        gpuField = SystemInfo.supportsComputeShaders && shader && shader.isSupported;
+        material = new Material(gpuField ? shader : Shader.Find("Sprites/Default"));
         meshRenderer.sharedMaterial = material;
         meshRenderer.enabled = false;
     }
@@ -59,6 +64,7 @@ public class BoxFieldView : MonoBehaviour
             Mathf.Clamp(resolution.y, 1, 16), Mathf.Clamp(resolution.z, 1, 16));
         Vector3 cell = new(size.x / cells.x, size.y / cells.y, size.z / cells.z);
         float spacing = Mathf.Min(cell.x, Mathf.Min(cell.y, cell.z));
+        if (gpuField) UpdateGpuCharges(size, spacing);
 
         // Mỗi cạnh chỉ vẽ một lần. Các cạnh dùng cùng hàm biến dạng tại nút chung.
         for (int x = 0; x <= cells.x; x++)
@@ -78,12 +84,50 @@ public class BoxFieldView : MonoBehaviour
         mesh.RecalculateBounds();
     }
 
+    void UpdateGpuCharges(Vector3 size, float spacing)
+    {
+        int count = 0;
+        foreach (var p in particles.Particles) if (p.Charge != 0f) count++;
+        int capacity = Mathf.NextPowerOfTwo(Mathf.Max(1, count));
+        if (chargeBuffer == null || chargeBuffer.count < capacity)
+        {
+            chargeBuffer?.Dispose();
+            chargeBuffer = new GraphicsBuffer(GraphicsBuffer.Target.Structured, capacity, 16);
+            chargeData = new Vector4[capacity];
+        }
+        int i = 0;
+        foreach (var p in particles.Particles)
+            if (p.Charge != 0f)
+                chargeData[i++] = new Vector4(p.Position.x, p.Position.y, p.Position.z, p.Charge);
+        if (count > 0) chargeBuffer.SetData(chargeData, 0, 0, count);
+        material.SetBuffer("_Charges", chargeBuffer);
+        material.SetInt("_ChargeCount", count);
+        material.SetFloat("_Spacing", spacing);
+        material.SetFloat("_Bend", bendRatio);
+        material.SetFloat("_Reference", fieldReference);
+        material.SetFloat("_Opacity", opacity);
+        material.SetFloat("_FadeStart", cameraFadeStart);
+        material.SetFloat("_FadeEnd", Mathf.Max(cameraFadeStart + 0.01f, cameraFadeEnd));
+        material.SetFloat("_Extent", Mathf.Max(size.x, Mathf.Max(size.y, size.z)));
+    }
+
     void Edge(Vector3 start, Vector3 delta, Vector3 corner, Vector3 size, float spacing)
     {
         int pieces = Mathf.Clamp(segments, 2, 12);
         for (int i = 0; i <= pieces; i++)
         {
             Vector3 p = start + delta * (i / (float)pieces);
+            if (gpuField)
+            {
+                Vector3 local1 = p - corner;
+                float wall = Mathf.Min(Mathf.Min(local1.x, size.x - local1.x),
+                    Mathf.Min(Mathf.Min(local1.y, size.y - local1.y), Mathf.Min(local1.z, size.z - local1.z)));
+                int vertex = vertices.Count;
+                vertices.Add(transform.InverseTransformPoint(p));
+                colors.Add(new Color(1f, 1f, 1f, Mathf.SmoothStep(0f, 1f, Mathf.Clamp01(wall / spacing))));
+                if (i > 0) { indices.Add(vertex - 1); indices.Add(vertex); }
+                continue;
+            }
             Vector3 field = Field(p);
             float strength = field.magnitude;
             float weight = strength / (strength + Mathf.Max(fieldReference, 0.0001f));
@@ -127,6 +171,7 @@ public class BoxFieldView : MonoBehaviour
 
     void OnDestroy()
     {
+        chargeBuffer?.Dispose();
         if (mesh) Destroy(mesh);
         if (material) Destroy(material);
     }

@@ -71,6 +71,7 @@ public class AtomRealView : MonoBehaviour
     bool paused;
     int next, nextElectron, activeSamples;
     int nucNext, nucTurn, nucActive;
+    GpuPointCloud gpuCloud;
 
     void Start()
     {
@@ -251,7 +252,9 @@ public class AtomRealView : MonoBehaviour
             activeSamples = Mathf.Min(activeSamples,
                 Mathf.Min(Count, Mathf.CeilToInt(samplesPerSecond * Lifetime)));
             pending += samplesPerSecond * Time.deltaTime;
-            int sampleBudget = Mathf.Min(Mathf.FloorToInt(pending), 10000);
+            int sampleBudget = Mathf.Min(Mathf.FloorToInt(pending),
+                gpuCloud != null && gpuCloud.Available ? Mathf.Max(1, visibleElectrons.Count) : 10000);
+            if (gpuCloud != null && gpuCloud.Available) pending = sampleBudget;
             pending -= sampleBudget;
             for (int sample = 0; sample < sampleBudget; sample++)
             {
@@ -287,7 +290,11 @@ public class AtomRealView : MonoBehaviour
 
         var rot = Quaternion.Euler(pitch, yaw, 0f);
         int used = 0;
-        for (int sample = 0; sample < activeSamples; sample++)
+        bool gpuDrawn = gpuCloud != null && gpuCloud.Draw(
+            Matrix4x4.TRS(Vector3.zero, rot, Vector3.one * scale), visualTime,
+            1.5f, brightness, slice, view != 0, Mathf.Min(Count, Mathf.CeilToInt(samplesPerSecond * Lifetime)),
+            samplesPerSecond / 65536f);
+        for (int sample = 0; !gpuDrawn && sample < activeSamples; sample++)
         {
             int i = (next - 1 - sample + Count) % Count;
             float life = 1f - (visualTime - born[i]) / Lifetime;
@@ -614,6 +621,14 @@ public class AtomRealView : MonoBehaviour
         visibleElectrons.Clear();
         for (int i = 0; i < electrons.Count; i++)
             if (view == 0 || orbitalOf[i] == names[view]) visibleElectrons.Add(i);
+        gpuCloud ??= new GpuPointCloud();
+        if (visibleElectrons.Count == 0) return;
+        gpuCloud.Set(Mathf.Min(65536, visibleElectrons.Count * 4096), i =>
+        {
+            int e = visibleElectrons[i % visibleElectrons.Count];
+            Vector3 point = electrons[e].orbital.Sample(out bool sign);
+            return new GpuPointCloud.Sample(point, IsExtra(e) ? ExtraCloudColor : electrons[e].color, sign);
+        });
     }
 
     void SetPaused(bool value)
@@ -727,6 +742,7 @@ public class AtomRealView : MonoBehaviour
 
     void OnDestroy()
     {
+        gpuCloud?.Dispose();
         if (panelTexture) Destroy(panelTexture);
         if (cardTexture) Destroy(cardTexture);
         if (selectedTexture) Destroy(selectedTexture);

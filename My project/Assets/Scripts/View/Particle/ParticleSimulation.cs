@@ -8,6 +8,7 @@ public class ParticleSimulation : MonoBehaviour
     const float K = 0.138935f;      // hằng số Coulomb (u·Å³/fs²/e²)
     const float Softening = 0.2f;   // Å, tránh lực vô hạn khi hai hạt chạm nhau
     const float MaxStep = 0.0005f;  // fs
+    const int MaxStepsPerFrame = 2048;
 
     [SerializeField] DragDrop particles;
     [SerializeField] ParametersPanel panel;
@@ -231,6 +232,7 @@ public class ParticleSimulation : MonoBehaviour
 
         // thanh tốc độ tính bằng as/s: 1000 as/s = 1 fs/s
         float total = panel.Speed * 0.001f * Mathf.Min(Time.deltaTime, 1f / 30f);
+        total = Mathf.Min(total, MaxStepsPerFrame * MaxStep);
         int steps = Mathf.CeilToInt(total / MaxStep);
         if (steps <= 0) return;
         float dt = total / steps;

@@ -32,6 +32,20 @@ public class AtomCloud : MonoBehaviour
     float scale = 1f;
     float cloudRadius99;
     float effectiveRadius;
+    GpuPointCloud gpu;
+    float cloudClock;
+
+    void BuildGpu()
+    {
+        gpu ??= new GpuPointCloud();
+        if (electrons.Count == 0) return;
+        gpu.Set(Mathf.Min(65536, electrons.Count * 4096), i =>
+        {
+            var (orbital, color) = electrons[i % electrons.Count];
+            Vector3 p = orbital.Sample(out bool positive);
+            return new GpuPointCloud.Sample(p, color, positive);
+        });
+    }
 
     GameObject ring;
     Mesh ringMesh;
@@ -45,6 +59,7 @@ public class AtomCloud : MonoBehaviour
         effectiveRadius = AtomRadii.Radius(atom, model.Charge);
         model.Diameter = 2f * effectiveRadius;
         Build();
+        BuildGpu();
         CreateRing();
         if (atom.radius > 0f)
         {
@@ -191,7 +206,11 @@ public class AtomCloud : MonoBehaviour
     {
         var cam = Camera.main;
         if (model == null || !cam) return;
-        if (model.N != n || model.L != l || model.M != m || Mathf.RoundToInt(model.Charge) != charge) Build();
+        if (model.N != n || model.L != l || model.M != m || Mathf.RoundToInt(model.Charge) != charge)
+        {
+            Build();
+            BuildGpu();
+        }
 
         Vector3 center = model.Position;
         UpdateRing(center, cam);
@@ -219,6 +238,14 @@ public class AtomCloud : MonoBehaviour
         float projectedRadius = cloudRadius99 / Mathf.Max(pixel, 0.000001f);
         int visibleCount = Mathf.Clamp(Mathf.RoundToInt(projectedRadius * 24f), 256, Count);
         visibleCount = Mathf.Min(Count, Mathf.Max(visibleCount, electrons.Count));
+        cloudClock += Time.deltaTime;
+        if (gpu != null && gpu.Draw(Matrix4x4.TRS(center, Quaternion.identity, Vector3.one * scale),
+                cloudClock, 1.5f, Brightness, drawCount: visibleCount, rate: 1f / Lifetime))
+        {
+            dots[0] = Dot(center, Mathf.Max(atom.nucleusDiameter, pixel * 3f), new Color(1f, 0.4f, 0.3f));
+            ps.SetParticles(dots, 1);
+            return;
+        }
         for (int i = 0; i < visibleCount; i++)
         {
             var (orbital, color) = electrons[i % electrons.Count];
@@ -249,6 +276,7 @@ public class AtomCloud : MonoBehaviour
 
     void OnDestroy()
     {
+        gpu?.Dispose();
         if (ps) Destroy(ps.gameObject);
         if (boundaryObject) Destroy(boundaryObject);
         if (boundaryMaterial) Destroy(boundaryMaterial);

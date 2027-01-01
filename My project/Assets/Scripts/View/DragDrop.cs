@@ -206,34 +206,7 @@ public class DragDrop : MonoBehaviour
             string id = activeSlot.name.EndsWith("-slot", StringComparison.Ordinal)
                 ? activeSlot.name.Substring(0, activeSlot.name.Length - 5)
                 : "particle";
-            var title = activeSlot.Q<Label>(className: "title");
-            var def = ParticleCatalog.Find(id);
-            Particle particle = (Particle)AtomCatalog.Create(def) ?? new Particle
-            {
-                Id = id,
-                DisplayName = title?.text ?? id,
-                Position = WorldPoint(e.position)
-            };
-
-            if (def != null)
-            {
-                particle.Id = def.id;
-                particle.Mass = def.mass;
-                particle.Charge = def.charge;
-                particle.Diameter = def.displayDiameter;
-                particle.MeshImagePath = def.meshImage;
-            }
-            particle.Position = WorldPoint(e.position);
-
-            IonSpeciesCatalog.InitializeDecay(id, particle);
-            ghost.Bind(particle);
-            if (id == "electron" || id == "proton" || id == "neutron")
-            particle.SpinZ = Particle.RandomSpin();
-            Particles.Add(particle);
-            views.Add(ghost);
-            Debug.Log($"Created particle '{particle.Id}' at {particle.Position}.", this);
-            ghost = null;
-            UpdateComposition();
+            Spawn(id, WorldPoint(e.position), Vector3.zero);
         }
         Cancel();
     }

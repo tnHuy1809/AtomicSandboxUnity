@@ -50,20 +50,36 @@ public class AtomSceneSwitch : MonoBehaviour
     // Lưu tạm các hạt khi rời sandbox
     static readonly List<(string id, Vector3 position, Vector3 velocity, float charge, int n, int l, int m,
         float temporaryRemaining, float temporaryEnergy, bool metastable)> saved = new();
+    static readonly List<(int spin, int electron, int proton, int captured)> savedSpins = new();
+    static readonly List<(int a, int b, int order)> savedBonds = new();
 
     void Start()
     {
-        foreach (var s in saved)
+        var restored = new List<Particle>();
+        for (int i = 0; i < saved.Count; i++)
         {
+            var s = saved[i];
+            restored.Add(null);
             if (ParticleCatalog.Find(s.id) == null) continue;
+            int before = particles.Particles.Count;
             particles.Spawn(s.id, s.position, s.velocity, s.charge);
+            if (particles.Particles.Count == before) continue;
             var p = particles.Particles[^1];
+            restored[i] = p;
             p.N = s.n; p.L = s.l; p.M = s.m;
             p.TemporaryAnionRemainingFs = s.temporaryRemaining;
             p.TemporaryAnionEnergyEv = s.temporaryEnergy;
             p.IsMetastableAnion = s.metastable;
+            var spin = savedSpins[i];
+            p.SpinZ = spin.spin; p.ElectronSpin = spin.electron;
+            p.ProtonSpin = spin.proton; p.CapturedElectrons = spin.captured;
         }
+        foreach (var bond in savedBonds)
+            if (restored[bond.a] is Atom a && restored[bond.b] is Atom b)
+                new Molecule(a, b, bond.order);
         saved.Clear();
+        savedSpins.Clear();
+        savedBonds.Clear();
     }
 
     void Update()
@@ -108,9 +124,21 @@ public class AtomSceneSwitch : MonoBehaviour
         if (panel) panel.SaveForSceneSwitch();
         else Debug.LogWarning("Could not save sandbox parameter settings.", this);
         saved.Clear();
+        savedSpins.Clear();
+        savedBonds.Clear();
+        var indices = new Dictionary<Particle, int>();
         foreach (var p in particles.Particles)
+        {
+            indices[p] = saved.Count;
             saved.Add((p.Id, p.Position, p.Velocity, p.Charge, p.N, p.L, p.M,
                 p.TemporaryAnionRemainingFs, p.TemporaryAnionEnergyEv, p.IsMetastableAnion));
+            savedSpins.Add((p.SpinZ, p.ElectronSpin, p.ProtonSpin, p.CapturedElectrons));
+        }
+        foreach (var p in particles.Particles)
+            if (p is Atom a)
+                foreach (var pair in a.Orders)
+                    if (indices.TryGetValue(pair.Key, out int j) && indices[a] < j)
+                        savedBonds.Add((indices[a], j, pair.Value));
 
         var chamberCamera = FindFirstObjectByType<ChamberCamera>();
         if (chamberCamera) chamberCamera.SavePose();

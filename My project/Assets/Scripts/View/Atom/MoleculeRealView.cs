@@ -16,6 +16,8 @@ public class MoleculeRealView : MonoBehaviour
     ParticleSystem cloud;
     Material material;
     Material nucleusMaterial;
+    GpuPointCloud gpuCloud;
+    float cloudTime;
     Material axisMaterial;
     bool showAxes = true;
     readonly List<GameObject> axes = new();
@@ -172,6 +174,8 @@ public class MoleculeRealView : MonoBehaviour
         }
         sampleCount = n;
         if (cloud) cloud.SetParticles(dots, n);
+        gpuCloud ??= new GpuPointCloud();
+        gpuCloud.Set(n, i => new GpuPointCloud.Sample(samples[i], colors[i]));
     }
 
     void Update()
@@ -192,6 +196,11 @@ public class MoleculeRealView : MonoBehaviour
         if (root) root.rotation = Quaternion.Euler(pitch, yaw, 0f);
         var cam = Camera.main;
         if (cam) cam.transform.position = new Vector3(0, 0, -distance);
+        if (!paused) cloudTime += Time.deltaTime;
+        bool drawn = root && gpuCloud != null &&
+            gpuCloud.Draw(root.localToWorldMatrix, cloudTime, 1.5f, 1f, rate: 2f);
+        if (cloud) cloud.GetComponent<ParticleSystemRenderer>().enabled = !drawn;
+        if (drawn) return;
         if (!paused && cloud && sampleCount > 0 && visible.Count > 0)
         {
             for (int i = 0; i < Mathf.Min(128, sampleCount); i++)
@@ -249,6 +258,7 @@ public class MoleculeRealView : MonoBehaviour
 
     void OnDestroy()
     {
+        gpuCloud?.Dispose();
         if (root) Destroy(root.gameObject);
         if (material) Destroy(material);
         if (nucleusMaterial) Destroy(nucleusMaterial);

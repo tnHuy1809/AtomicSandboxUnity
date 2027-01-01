@@ -181,7 +181,7 @@ public class ParametersPanel : MonoBehaviour
         };
         var c = Section(scroll, "CONTROLS");
         
-        Control(c, "Simulation speed", "as/s", 0.0005f, 250000f, Speed, v => Speed = v, decimals: 5);
+        Control(c, "Simulation speed", "as/s", 0.0005f, 25000f, Speed, v => Speed = v, decimals: 5);
         Control(c, "Wall loss", "", 0f, 1f, WallLoss, v => WallLoss = v, decimals: 2);
         var row = Box(c, "row");
         pauseButton = Btn(row, "Pause", "btn", ToggleRunning);
