@@ -190,9 +190,7 @@ public class CreativeBar : MonoBehaviour
         foreach (var molecule in MoleculeCatalog.All())
         {
             var card = CreateCard(new VisualElement { name = "mol~" + molecule.id + "-slot" },
-                molecule.formula, null);
-            var icon = card.Q<VisualElement>(className: "icon");
-            if (icon != null) AddText(icon, molecule.formula, "title");
+                molecule.formula, "avt/" + molecule.id);
             moleculeCards.Add(card);
         }
     }
@@ -229,8 +227,10 @@ public class CreativeBar : MonoBehaviour
         {
             var atom = AtomCatalog.Find(species.atomId);
             if (atom == null) continue;
-            string image = string.IsNullOrWhiteSpace(atom.image)
-                ? $"avt/{atom.protons} · {atom.id}" : atom.image;
+            string image = "avt/" + species.Formula;
+            if (!Resources.Load<Texture2D>(image))
+                image = string.IsNullOrWhiteSpace(atom.image)
+                    ? $"avt/{atom.protons} · {atom.id}" : atom.image;
             var card = CreateCard(new VisualElement { name = species.CardId + "-slot" },
                 species.Formula, image);
             card.tooltip = species.context == "compound"
