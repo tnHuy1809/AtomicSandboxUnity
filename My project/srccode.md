@@ -2185,6 +2185,9 @@ public class AtomRealView : MonoBehaviour
     readonly List<int> visibleElectrons = new();
     readonly List<Transform> nucleons = new();
     Vector3[] electronPositions = System.Array.Empty<Vector3>();
+    float[] electronFlashBorn = System.Array.Empty<float>();
+    float[] nextFlash = System.Array.Empty<float>();
+    const float FlashDuration = 0.06f;
     readonly Vector3[] nucPoints = new Vector3[NucMax]; // fm
     readonly float[] nucBorn = new float[NucMax];
     readonly bool[] nucProton = new bool[NucMax];
@@ -2216,9 +2219,10 @@ public class AtomRealView : MonoBehaviour
     Transform nucleusRoot;
     Material protonMaterial, neutronMaterial;
     float scale = 2.5f; // đơn vị Unity trên 1 Å
-    float yaw, pitch, pending, visualTime;
+    float yaw, pitch, visualTime;
     bool paused;
     int next, nextElectron, activeSamples;
+    float pendingSamples;
     int nucNext, nucTurn, nucActive;
 
     void Start()
@@ -2290,8 +2294,13 @@ public class AtomRealView : MonoBehaviour
         }
 
         electronPositions = new Vector3[electrons.Count];
+        electronFlashBorn = new float[electrons.Count];
+        nextFlash = new float[electrons.Count];
         for (int i = 0; i < electrons.Count; i++)
+        {
             electronPositions[i] = electrons[i].orbital.Sample(out _);
+            electronFlashBorn[i] = -FlashDuration;
+        }
         RefreshVisibleElectrons();
 
         var cam = Camera.main;
@@ -2397,25 +2406,28 @@ public class AtomRealView : MonoBehaviour
         if (!paused)
         {
             visualTime += Time.deltaTime;
-            activeSamples = Mathf.Min(activeSamples,
-                Mathf.Min(Count, Mathf.CeilToInt(samplesPerSecond * Lifetime)));
-            pending += samplesPerSecond * Time.deltaTime;
-            int sampleBudget = Mathf.Min(Mathf.FloorToInt(pending), 10000);
-            pending -= sampleBudget;
-            for (int sample = 0; sample < sampleBudget; sample++)
+            // Sample every trail point at the requested rate, including samples
+            // between visible flashes. A flash uses the same position as its trail.
+            pendingSamples += samplesPerSecond * Time.deltaTime;
+            int sampleBudget = Mathf.Min(Mathf.FloorToInt(pendingSamples), 10000);
+            pendingSamples -= sampleBudget;
+            for (int sample = 0; sample < sampleBudget && visibleElectrons.Count > 0; sample++)
             {
-                if (visibleElectrons.Count == 0) break;
                 int e = visibleElectrons[nextElectron];
                 nextElectron = (nextElectron + 1) % visibleElectrons.Count;
                 Vector3 samplePoint = electrons[e].orbital.Sample(out bool samplePositive);
-                electronPositions[e] = samplePoint;
+                if (visualTime >= nextFlash[e])
+                {
+                    electronPositions[e] = samplePoint;
+                    electronFlashBorn[e] = visualTime;
+                    nextFlash[e] = visualTime + FlashDuration * 1.5f;
+                }
                 owner[next] = e;
                 points[next] = samplePoint;
                 positive[next] = samplePositive;
                 born[next] = visualTime;
                 next = (next + 1) % Count;
-                activeSamples = Mathf.Min(activeSamples + 1,
-                    Mathf.Min(Count, Mathf.CeilToInt(samplesPerSecond * Lifetime)));
+                activeSamples = Mathf.Min(activeSamples + 1, Count);
             }
 
             if (nucleus != null)
@@ -2440,7 +2452,7 @@ public class AtomRealView : MonoBehaviour
         {
             int i = (next - 1 - sample + Count) % Count;
             float life = 1f - (visualTime - born[i]) / Lifetime;
-            if (life <= 0f) continue;
+            if (life <= 0f) break; // Samples are visited newest first.
             int e = owner[i];
             Vector3 p = rot * points[i] * scale;
             if (slice && Mathf.Abs(p.z) > 0.05f * scale) continue; // lát dày 0,1 Å
@@ -2466,9 +2478,12 @@ public class AtomRealView : MonoBehaviour
             Vector3 p = rot * electronPositions[e] * scale;
             if (slice && Mathf.Abs(p.z) > 0.05f * scale) continue;
             if (!IsExtra(e) && p.sqrMagnitude > 400f) continue;
+            float age = visualTime - electronFlashBorn[e];
+            if (age < 0f || age >= FlashDuration) continue;
             Color spinColor = IsExtra(e) ? ExtraElectronColor : electrons[e].spin > 0
                 ? new Color(0.25f, 0.78f, 1f)
                 : new Color(1f, 0.58f, 0.28f);
+            spinColor.a = brightness * (1f - age / FlashDuration);
             electronDots[liveElectronCount++] = new ParticleSystem.Particle
             {
                 position = p,
@@ -2719,6 +2734,7 @@ public class AtomRealView : MonoBehaviour
         {
             view = chosen;
             activeSamples = next = nextElectron = 0;
+            pendingSamples = 0f;
             RefreshVisibleElectrons();
             for (int i = 0; i < Count; i++) born[i] = -100f;
         }
@@ -2763,18 +2779,22 @@ public class AtomRealView : MonoBehaviour
         visibleElectrons.Clear();
         for (int i = 0; i < electrons.Count; i++)
             if (view == 0 || orbitalOf[i] == names[view]) visibleElectrons.Add(i);
+        // Stagger flashes across electrons.
+        float period = Mathf.Max(FlashDuration * 1.5f,
+            visibleElectrons.Count / Mathf.Max(1f, samplesPerSecond));
+        for (int i = 0; i < visibleElectrons.Count; i++)
+        {
+            int e = visibleElectrons[i];
+            nextFlash[e] = visualTime + period * i / visibleElectrons.Count;
+            electronFlashBorn[e] = visualTime - FlashDuration;
+        }
     }
 
     void SetPaused(bool value)
     {
         if (paused == value) return;
         paused = value;
-        if (!paused) return;
-
-        // Clear accumulated probability samples while keeping current electron/nucleon markers.
-        activeSamples = next = 0;
-        nucActive = nucNext = 0;
-        pending = 0f;
+        // Keep the current visual state frozen while paused.
     }
 
     void EnsurePanelStyles()
